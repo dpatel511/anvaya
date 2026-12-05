@@ -1,0 +1,23 @@
+# Development and benchmark environment (Linux/WSL, linux-64).
+# Anvaya itself needs only the Python standard library. pysam is used by
+# experiments/taf016_damage_counts.py; the other tools are benchmark
+# comparators and evaluators run as separate executables (CarpeDeam is GPL-3.0).
+#
+#   conda env create -f environment.yml
+#   conda activate anvaya
+name: anvaya
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.13
+  - setuptools=84.2.1  # supplies distutils, which QUAST 5.3.0 imports on Python 3.13
+  - pysam=0.24.1
+  - quast=5.3.0
+  - spades=4.3.0
+  - megahit=1.2.9
+  - carpedeam=1.0.1
+  - seqkit=2.14.0
+  - bwa=0.7.19
+  - samtools=1.25
+  - bcftools=1.25
