@@ -3,6 +3,7 @@
 import argparse
 import gzip
 import json
+import os
 from pathlib import Path
 import random
 import sys
@@ -41,7 +42,9 @@ class DamageCountsTests(unittest.TestCase):
             bwa=Path('/root/miniforge3/envs/anvaya/bin/bwa'),
             samtools=Path('/root/miniforge3/envs/anvaya/bin/samtools'),
             mapdamage=root / 'results/taf016-profile-tools-venv/bin/mapDamage')
-        if any(not p.is_file() for p in tools.values()):
+        # os.access returns False for paths a non-root user cannot reach
+        # (e.g. /root on CI runners); Path.is_file() raises PermissionError there.
+        if any(not os.access(p, os.X_OK) for p in tools.values()):
             self.skipTest('external synthetic fixture requires verified WSL profiling tools')
         return tools
 
