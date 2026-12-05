@@ -81,18 +81,27 @@ is judged until both are done. Issues for M3–M5 are opened when M2 is done.
 
 ### Real data
 
-Two public, untreated double-stranded ancient single-pathogen datasets with high
-coverage on a close modern reference and very high endogenous pathogen content
-(#69). Host reads are removed; reads are
-not selected by mapping to the target reference, and remaining contamination is
-reported.
+Two public, untreated (non-UDG) double-stranded ancient bacterial datasets
+(#69). Host reads are removed; reads are not selected by mapping to the target
+reference, and remaining contamination is reported. Chosen 2026-12-05 after
+damage checks on streamed subsamples. Every other high-coverage candidate
+checked had been UDG/USER-treated.
 
-- **Development dataset:** used in M1 only to fit fragment lengths and damage
-  levels, then for one descriptive run of all arms after M1 (not a gate).
-- **Held-out dataset:** never used for tuning. It gates M4 by random
-  subsampling to 5x, 10x and 20x, scored against a pseudo-truth consensus built
-  from all its reads; reference bias in divergent regions is reported as a
-  limitation.
+- **Development dataset:** Byzantine Troy *Staphylococcus saprophyticus*,
+  non-UDG shotgun nodule libraries SRR4885939 and SRR4885943 (PRJNA352376;
+  Devault et al. 2017, eLife 6:e20983; 0.19 GB). Used in M1 only to fit fragment
+  lengths and damage levels, then for one descriptive run of all arms after M1
+  (not a gate).
+- **Held-out dataset:** medieval Danish *Mycobacterium leprae* G749, non-UDG
+  shotgun library ERR1884227 (PRJEB19769; Krause-Kyora et al. 2018, Nat Commun
+  9:1569; 2.39 GB). Never used for tuning. Measured against *M. leprae* TN
+  (NC_002677.1) after merging, MAPQ ≥30 and duplicate removal: 19.0x mean depth,
+  95.8% of the genome at ≥10x, 6.7% of merged fragments mapped, mean fragment
+  103 bp, terminal C→T about 4%. It gates M4 by random subsampling to **5x and
+  10x only** (agreed 2026-12-05, because 19x cannot support a 20x subsample),
+  scored against a pseudo-truth consensus built from all its reads. Reference
+  bias in divergent regions, the modest endogenous share and unverified
+  single-strain status are reported as limitations.
 
 ### M3 engine route
 
