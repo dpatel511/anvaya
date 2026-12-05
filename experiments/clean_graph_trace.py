@@ -3,6 +3,9 @@
 Synthetic only; coordinates are 0-based, half-open. The frozen score remains
 the gate. Complete-provenance scores are supplemental, not permission to pass
 that gate or to allocate ambiguous molecules as consensus votes.
+
+Since the 2026-10-15 evaluator audit, controlled_assembly.score() always uses
+the pool's complete evaluation ancestry, so both views now give the same score.
 """
 
 from dataclasses import replace

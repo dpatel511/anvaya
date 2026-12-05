@@ -19,13 +19,17 @@ class CleanGraphTraceTests(unittest.TestCase):
         self.assertTrue(all(t['mismatches'] > 0
             for t in result['incompatible_contigs'][0]['transforms']))
 
-    def test_complete_provenance_exposes_previously_missed_mosaics(self):
+    def test_gate_counts_previously_missed_strain_mosaics(self):
+        # On 2026-09-26 the frozen view missed these six mosaics (lost 3,
+        # discordant 1, incorrect 5, mosaics 0). Since the 2026-10-15 evaluator
+        # audit, score() always uses complete evaluation ancestry, so the gate
+        # itself now counts them and both views agree.
         result = trace(199002, 'strains', 5)
-        self.assertEqual(result['frozen_gate']['extra_mosaic_contigs'], 0)
-        self.assertEqual(result['supplemental_comparison']['extra_mosaic_contigs'], 6)
-        self.assertEqual(result['frozen_gate']['new_incorrect_coordinates'], 5)
-        self.assertGreater(result['supplemental_comparison']['lost_correct_coordinates'], 0)
-        self.assertTrue(result['provenance_disagreements'])
+        self.assertEqual(result['frozen_gate'], result['supplemental_comparison'])
+        self.assertEqual(result['frozen_gate']['extra_mosaic_contigs'], 6)
+        self.assertEqual(result['frozen_gate']['lost_correct_coordinates'], 513)
+        self.assertEqual(result['frozen_gate']['new_incorrect_coordinates'], 0)
+        self.assertFalse(result['provenance_disagreements'])
 
 
 if __name__ == '__main__':
