@@ -1,5 +1,9 @@
 # Evidence and implementation priorities
 
+Historical record. Experiment scripts for stopped or negative results that no
+active code uses were removed after commit `9fb0786`; recover one with
+`git show 9fb0786:experiments/<name>.py`.
+
 ## Active scope: single-species ancient bacterial assembly (2026-10-01)
 
 ### Active checklist — 2026-10-15 — repeat-recovery regression and evaluator audit
