@@ -21,9 +21,9 @@ class CleanGraphTraceTests(unittest.TestCase):
 
     def test_gate_counts_previously_missed_strain_mosaics(self):
         # On 2026-09-26 the frozen view missed these six mosaics (lost 3,
-        # discordant 1, incorrect 5, mosaics 0). Since the 2026-10-15 evaluator
-        # audit, score() always uses complete evaluation ancestry, so the gate
-        # itself now counts them and both views agree.
+        # discordant 1, incorrect 5, mosaics 0). Since the 2026-10-02 ancestry
+        # accounting repair, score() always uses complete evaluation ancestry,
+        # so the gate itself now counts them and both views agree.
         result = trace(199002, 'strains', 5)
         self.assertEqual(result['frozen_gate'], result['supplemental_comparison'])
         self.assertEqual(result['frozen_gate']['extra_mosaic_contigs'], 6)
