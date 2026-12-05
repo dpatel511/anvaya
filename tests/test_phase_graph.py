@@ -21,6 +21,26 @@ def edge_map(*items):
 
 
 class GraphCoordinateTests(unittest.TestCase):
+    def test_many_disconnected_components_keep_order_and_isolates(self):
+        # Coordinates are 0-based; include reverse mirrors and isolated nodes.
+        sequences = ["AAAA"] * 301
+        edges = edge_map(*(item for index in range(0, 300, 3) for item in (
+            edge((index, False), (index + 1, False), 2),
+            edge((index + 1, True), (index, True), 2),
+        )))
+        expected = []
+        for index in range(0, 300, 3):
+            expected.extend(((index, index + 1), (index + 2,)))
+        expected.append((300,))
+        for ordered in (edges, dict(reversed(tuple(edges.items())))):
+            components = graph_component_coordinates(sequences, ordered)
+            self.assertEqual([c.physical_nodes for c in components], expected)
+            self.assertTrue(all(c.consistent for c in components))
+            self.assertEqual(
+                [tuple(p.offset for p in c.placements) for c in components],
+                [(0, 2) if len(nodes) == 2 else (0,) for nodes in expected],
+            )
+
     def test_consistent_branch_retains_parallel_node_coordinates(self):
         sequences = ["AAAA", "CCCC", "GGGG"]
         edges = edge_map(

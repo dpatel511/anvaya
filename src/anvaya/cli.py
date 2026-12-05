@@ -2,9 +2,11 @@
 
 import argparse
 import json
+import os
 import sys
+import tempfile
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import asdict
 from collections.abc import Sequence
 from pathlib import Path
@@ -725,6 +727,38 @@ def _resolve_input_paths(
     return [arguments.left, arguments.right]
 
 
+@contextmanager
+def _staged_outputs(paths: list[Path]):
+    """Publish complete files without replacing an existing destination."""
+    staged: dict[Path, Path] = {}
+    published = []
+    try:
+        for path in paths:
+            descriptor, name = tempfile.mkstemp(
+                prefix=f".{path.name}.", suffix=".stage", dir=path.parent,
+            )
+            staged[path] = Path(name)
+            os.close(descriptor)
+        yield staged
+        try:
+            for path, temporary in staged.items():
+                os.link(temporary, path)
+                published.append(path)
+        except BaseException:
+            failed = []
+            for path in reversed(published):
+                try:
+                    path.unlink()
+                except OSError:
+                    failed.append(path)
+            if failed:
+                raise OSError(f"partial output publication remains at: {failed}")
+            raise
+    finally:
+        for temporary in staged.values():
+            temporary.unlink(missing_ok=True)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the Anvaya command-line interface."""
     parser = build_parser()
@@ -753,8 +787,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if arguments.command == "damage-assemble":
             if (arguments.output_assembled is None) != (arguments.output_unresolved is None):
                 parser.error("assembled and unresolved outputs must be requested together")
-            paths = [
-                arguments.input,
+            outputs = [path for path in (
                 arguments.output_before,
                 arguments.output_consensus,
                 arguments.output_assembled,
@@ -762,12 +795,21 @@ def main(argv: Sequence[str] | None = None) -> int:
                 arguments.diagnostics,
                 arguments.placements_report,
                 arguments.consensus_report,
+            ) if path is not None]
+            paths = [
+                arguments.input,
                 Path(f"{arguments.profile_prefix}5p.prof"),
                 Path(f"{arguments.profile_prefix}3p.prof"),
+                *outputs,
             ]
-            resolved = [path.resolve() for path in paths if path is not None]
+            resolved = [path.resolve() for path in paths]
             if len(resolved) != len(set(resolved)):
                 parser.error("damage assembly inputs, profiles and outputs must be distinct")
+            for path in outputs:
+                if path.exists() or path.is_symlink():
+                    parser.error(f"damage assembly output already exists: {path}")
+                if not path.parent.is_dir():
+                    parser.error(f"damage assembly output directory does not exist: {path.parent}")
             started = time.perf_counter()
             _progress(f"Loading fragments from {arguments.input}")
             reads = load_reads(arguments.input, maximum_reads=arguments.max_reads)
@@ -795,81 +837,82 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else record
                 for record in pool.records
             ))
-            with ExitStack() as stack:
-                report = (
-                    stack.enter_context(arguments.consensus_report.open("w", encoding="utf-8"))
-                    if arguments.consensus_report else None
-                )
-                placements = (
-                    stack.enter_context(arguments.placements_report.open("w", encoding="utf-8"))
-                    if arguments.placements_report else None
-                )
-                consensus_started = time.perf_counter()
-                polished, consensus = project_raw_consensus(
-                    retained_pool, profile, report=report, placements_report=placements
-                )
-                consensus_seconds = time.perf_counter() - consensus_started
-            before = [
-                record.current.sequence for record in retained_pool.active_derived
-            ]
-            after = [read.sequence for read in polished]
-            write_fasta(before, arguments.output_before)
-            write_fasta(after, arguments.output_consensus)
-            assembled = []
-            unresolved = []
-            if arguments.output_assembled is not None:
-                for index, (record, read) in enumerate(zip(
-                    retained_pool.active_derived, polished, strict=True,
-                ), start=1):
-                    mappings = {}
-                    for placement in record.raw_placements or ():
-                        mappings.setdefault(placement.read_index, set()).add(
-                            (placement.offset, placement.reverse)
-                        )
-                    ambiguous_molecules = {
-                        retained_pool.records[read_index].molecule_id
-                        for read_index, positions in mappings.items()
-                        if len(positions) > 1
-                    }
-                    eligible_molecules = {
-                        retained_pool.records[placement.read_index].molecule_id
-                        for placement in record.raw_placements or ()
-                        if retained_pool.records[placement.read_index].molecule_id
-                        not in ambiguous_molecules
-                    }
-                    destination = assembled if len(eligible_molecules) >= 2 else unresolved
-                    destination.append((f"unitig_{index}", read.sequence))
-                write_named_fasta(assembled, arguments.output_assembled)
-                write_named_fasta(unresolved, arguments.output_unresolved)
-            elapsed = time.perf_counter() - started
-            arguments.diagnostics.write_text(
-                json.dumps(
-                    {
-                        "input_reads": len(reads),
-                        "input_bases": sum(len(read.sequence) for read in reads),
-                        "layout_contigs": layout_contigs,
-                        "filtered_short_contigs": layout_contigs - len(before),
-                        "emitted_contigs": len(before),
-                        "emitted_bases_before": sum(map(len, before)),
-                        "emitted_bases_consensus": sum(map(len, after)),
-                        "assembled_minimum_distinct_molecules": 2,
-                        "assembled_contigs": len(assembled),
-                        "assembled_bases": sum(len(sequence) for _, sequence in assembled),
-                        "unresolved_contigs": len(unresolved),
-                        "unresolved_bases": sum(len(sequence) for _, sequence in unresolved),
-                        "minimum_output_length": arguments.min_output_length,
-                        "graph": graph,
-                        "consensus": asdict(consensus),
-                        "stage_seconds": {
-                            **graph_timings,
-                            "consensus": consensus_seconds,
+            with _staged_outputs(outputs) as staged:
+                with ExitStack() as stack:
+                    report = (
+                        stack.enter_context(staged[arguments.consensus_report].open("w", encoding="utf-8"))
+                        if arguments.consensus_report else None
+                    )
+                    placements = (
+                        stack.enter_context(staged[arguments.placements_report].open("w", encoding="utf-8"))
+                        if arguments.placements_report else None
+                    )
+                    consensus_started = time.perf_counter()
+                    polished, consensus = project_raw_consensus(
+                        retained_pool, profile, report=report, placements_report=placements
+                    )
+                    consensus_seconds = time.perf_counter() - consensus_started
+                before = [
+                    record.current.sequence for record in retained_pool.active_derived
+                ]
+                after = [read.sequence for read in polished]
+                write_fasta(before, staged[arguments.output_before])
+                write_fasta(after, staged[arguments.output_consensus])
+                assembled = []
+                unresolved = []
+                if arguments.output_assembled is not None:
+                    for index, (record, read) in enumerate(zip(
+                        retained_pool.active_derived, polished, strict=True,
+                    ), start=1):
+                        mappings = {}
+                        for placement in record.raw_placements or ():
+                            mappings.setdefault(placement.read_index, set()).add(
+                                (placement.offset, placement.reverse)
+                            )
+                        ambiguous_molecules = {
+                            retained_pool.records[read_index].molecule_id
+                            for read_index, positions in mappings.items()
+                            if len(positions) > 1
+                        }
+                        eligible_molecules = {
+                            retained_pool.records[placement.read_index].molecule_id
+                            for placement in record.raw_placements or ()
+                            if retained_pool.records[placement.read_index].molecule_id
+                            not in ambiguous_molecules
+                        }
+                        destination = assembled if len(eligible_molecules) >= 2 else unresolved
+                        destination.append((f"unitig_{index}", read.sequence))
+                    write_named_fasta(assembled, staged[arguments.output_assembled])
+                    write_named_fasta(unresolved, staged[arguments.output_unresolved])
+                elapsed = time.perf_counter() - started
+                staged[arguments.diagnostics].write_text(
+                    json.dumps(
+                        {
+                            "input_reads": len(reads),
+                            "input_bases": sum(len(read.sequence) for read in reads),
+                            "layout_contigs": layout_contigs,
+                            "filtered_short_contigs": layout_contigs - len(before),
+                            "emitted_contigs": len(before),
+                            "emitted_bases_before": sum(map(len, before)),
+                            "emitted_bases_consensus": sum(map(len, after)),
+                            "assembled_minimum_distinct_molecules": 2,
+                            "assembled_contigs": len(assembled),
+                            "assembled_bases": sum(len(sequence) for _, sequence in assembled),
+                            "unresolved_contigs": len(unresolved),
+                            "unresolved_bases": sum(len(sequence) for _, sequence in unresolved),
+                            "minimum_output_length": arguments.min_output_length,
+                            "graph": graph,
+                            "consensus": asdict(consensus),
+                            "stage_seconds": {
+                                **graph_timings,
+                                "consensus": consensus_seconds,
+                            },
+                            "elapsed_seconds": elapsed,
                         },
-                        "elapsed_seconds": elapsed,
-                    },
-                    indent=2,
-                ) + "\n",
-                encoding="utf-8",
-            )
+                        indent=2,
+                    ) + "\n",
+                    encoding="utf-8",
+                )
             _progress(f"Completed damage-aware graph in {elapsed:.2f}s")
             print(f"reads={len(reads)}")
             print(f"contigs={len(before)}")

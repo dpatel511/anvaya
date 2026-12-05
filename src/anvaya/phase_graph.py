@@ -58,8 +58,9 @@ def graph_component_coordinates(sequences, edges):
 
     unseen = set(adjacency)
     oriented_components = []
-    while unseen:
-        root = min(unseen)
+    for root in sorted(adjacency):
+        if root not in unseen:
+            continue
         component = set()
         queue = [root]
         while queue:
