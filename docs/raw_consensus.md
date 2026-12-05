@@ -120,9 +120,12 @@ support-two output evaluated in the trimming experiments.
 
 ### Fixed-alignment correction audit
 
-`experiments/raw_consensus_audit.sh CONSENSUS_DIR REFERENCE_FASTA NEW_OUTPUT_DIR`
-maps only the baseline contigs and runs `raw_consensus_audit.py` against those
-fixed coordinates. It compares before→quality, before→damage and quality→damage
+`experiments/raw_consensus_audit.sh` and `raw_consensus_audit.py` were removed on
+2026-12-05 (#78); recover them with
+`git show 08cbb77:experiments/raw_consensus_audit.sh` and
+`git show 08cbb77:experiments/raw_consensus_audit.py`. The rest of this section
+describes the removed audit. The wrapper maps only the baseline contigs and runs
+the Python audit against those fixed coordinates. It compares before→quality, before→damage and quality→damage
 separately. No FASTQ is read and no assembly is rerun. Dependencies are minimap2,
 samtools and optional evaluation-only `pysam==0.24.0`; the assembler does not
 require pysam. Override binaries through `MINIMAP2`, `SAMTOOLS` and
@@ -325,8 +328,9 @@ as well as the previously identified 117 damage-specific sites.
 
 ### Frozen synthetic validation v1
 
-`PYTHONPATH=src python experiments/linked_guard_validation.py --output NEW_DIR`
-runs generated fixtures only. It records source hashes and refuses an existing
+`experiments/linked_guard_validation.py` was removed on 2026-12-05 (#78); recover
+it with `git show 08cbb77:experiments/linked_guard_validation.py`. The rest of this
+section describes the removed validation. It runs generated fixtures only. It records source hashes and refuses an existing
 output directory. The guard was not changed or tuned during this experiment.
 The grid uses eight new seeds (73001–73008), 6/12/24 fragments, competing-haplotype
 probabilities 0/.2/.5/.8, terminal damage 0/.2/.4, matched or overestimated profiles,

@@ -7,8 +7,6 @@ and assemblies belong in ignored `results/` or `generated/` directories.
 |---|---|
 | `overlap_regression.py` | Deterministic five-seed/six-scenario CLI regression with before/after FASTA hash comparison |
 | `overlap_regression.json` | Versioned fixture data and recovery configuration |
-| `19_overlap_correction_truth_audit.py` | Reference-assisted, one-edit-at-a-time audit of accepted polishing corrections |
-| `20_restore_unpolished_overlap.py` | Restore an exact topology-matched pre-polish FASTA from its correction report |
 
 Run from the repository root:
 
@@ -25,7 +23,8 @@ Its checksums validate structural changes, not biological accuracy. It reports
 contig counts and total bases for context and deliberately does not label
 non-exact contigs as false. Output directories must be new.
 
-Reference truth is used only by the external correction audit, never by the
+Reference truth is used only by the external correction audit
+(`19_overlap_correction_truth_audit.py`, removed; see below), never by the
 assembler. The correction report uses 0-based base offsets; PAF intervals are
 0-based and half-open. Resolved edit precision excludes unresolved mappings and
 must be reported with its resolved fraction.
@@ -34,3 +33,30 @@ Contig merging, support-two rescue and paired scaffolding remain experimental.
 See the [benchmark plan](../docs/benchmark_plan.md) for measured results,
 limitations and pending gates. The [research history](archive.md) records why
 earlier assembly directions were retired.
+
+## Removed scripts
+
+These pre-October 2026 scripts were removed on 2026-12-05 (#78) because no
+active code used them. The last commit that has them, with their tests, is
+`08cbb77`:
+
+```bash
+git show 08cbb77:experiments/<file>
+git ls-tree --name-only 08cbb77 tests/   # their tests, e.g. test_paired_coordinate_gate.py
+```
+
+- `19_overlap_correction_truth_audit.py`: reference-assisted, one-edit-at-a-time
+  audit of accepted polishing corrections
+- `20_restore_unpolished_overlap.py`: restore an exact topology-matched
+  pre-polish FASTA from its correction report
+- `raw_consensus_audit.py`, `raw_consensus_audit.sh`
+  ([raw consensus](../docs/raw_consensus.md))
+- `linked_guard_validation.py` ([raw consensus](../docs/raw_consensus.md))
+- `overlap_opportunity.py` ([overlap opportunity](../docs/overlap_opportunity.md))
+- `extension_candidate_recall.py`
+  ([extension diagnostics](../docs/extension_diagnostics.md))
+- `branch_transition_opportunity.py`, `compare_containment_failure.py`,
+  `containment_failure_trace.py`, `layout_loss_trace.py`,
+  `paired_branch_opportunity.py`, `paired_coordinate_gate.py`,
+  `phase_component_diagnosis.py`, `post_layout_link_opportunity.py`,
+  `review_20260920.py`, `split_assembled_output.py`
