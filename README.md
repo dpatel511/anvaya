@@ -1,8 +1,15 @@
 # Anvaya
 
 Anvaya is a reference-free, damage-aware overlap assembly research prototype
-for ancient bacterial and archaeal metagenomes. It retains raw fragment evidence
-while exploring conservative overlap clustering, extension, and consensus.
+for single-species ancient bacterial DNA. The first validation target is
+*Bacillus subtilis* strain 168, with one predominant strain and preselected
+single-organism input. It retains raw fragment evidence while exploring
+conservative overlap clustering, extension, and consensus.
+
+Community-wide assembly, taxonomic read recruitment and strain separation are
+outside the current prototype scope. The target species defines the benchmark,
+not a species-specific assembly algorithm. See the
+[active scope and validation sequence](docs/prototype_roadmap.md).
 
 The supported research scope starts with untreated double-stranded libraries
 and merged fragments. Paired merging and scaffolding are experimental. General

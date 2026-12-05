@@ -21,6 +21,11 @@ anvaya damage-assemble \
   --consensus-report decisions.tsv
 ```
 
+Output paths must not already exist, and their parent directories must exist.
+The command writes complete outputs to temporary files in those directories
+before publishing them. A failed publication rolls back published files and
+reports any paths it cannot remove. Use a fresh output directory for each run.
+
 The assembled and unresolved outputs are optional but must be requested together.
 They partition the consensus FASTA without changing sequences: assembled records
 have at least two distinct, uniquely placed raw molecules; all others are written
@@ -49,8 +54,9 @@ The 50k run passed resources and output/read count but failed the N50-response
 gate (62 to 65 bp). Its exact-cohort mapping proxy found 535 overlap components
 among 578 eligible reads, with a longest optimistic component of 178 bp and
 65/70 candidate recall. Do not scale this ordered prefix further. Current
-contiguity development uses the truth-known coverage ladder documented in the
-implementation guide.
+contiguity development uses the truth-known coverage ladder described in
+[the prototype roadmap](prototype_roadmap.md). No candidate graph has passed
+the required coordinate-safety gate for production use.
 
 The Phase B unresolved-containment candidate passed development but failed its
 preregistered independent synthetic validation. It is preserved as evidence under
