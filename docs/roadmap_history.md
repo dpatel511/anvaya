@@ -1,6 +1,8 @@
-# Evidence and implementation priorities
+# Evidence and implementation priorities (history to 2026-10-15)
 
-Historical record. Experiment scripts for stopped or negative results that no
+Historical record, superseded by the [current roadmap](roadmap.md). Headings
+below such as "Active checklist" and "sole active contract" describe the state
+at the time they were written; none of them is active now. Experiment scripts for stopped or negative results that no
 active code uses were removed after commit `9fb0786`; recover one with
 `git show 9fb0786:experiments/<name>.py`.
 

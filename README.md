@@ -8,8 +8,15 @@ conservative overlap clustering, extension, and consensus.
 
 Community-wide assembly, taxonomic read recruitment and strain separation are
 outside the current prototype scope. The target species defines the benchmark,
-not a species-specific assembly algorithm. See the
-[active scope and validation sequence](docs/prototype_roadmap.md).
+not a species-specific assembly algorithm.
+
+The target claim, not yet measured, is accuracy with a contiguity floor: fewer
+damage-induced errors than assembly followed by read re-mapping and BCFtools
+consensus, with per-base raw-read evidence and damage-aware confidence, while
+median NGA50 at 10x and 20x reaches at least half of low-k MEGAHIT. MEGAHIT,
+SPAdes and CarpeDeam are benchmark comparators, not parts of Anvaya. See
+[the research question](docs/research_question.md) and
+[the roadmap](docs/roadmap.md) for the milestones and acceptance gates.
 
 The supported research scope starts with untreated double-stranded libraries
 and merged fragments. Paired merging and scaffolding are experimental. General
@@ -120,8 +127,8 @@ For controlled comparisons, enable whole-seed rejection with
 quality policy, including its original checks on initial partner overhangs.
 The provisional default is recruit filtering only.
 
-The literature/repository review and prioritized implementation plan are in
-[the prototype roadmap](docs/prototype_roadmap.md).
+The literature/repository review and the research record up to 2026-10-15 are
+in [the roadmap history](docs/roadmap_history.md).
 
 Optional `--support-two-trim-seed-tails` trims exposed unsupported low-quality
 runs from rescue contig ends **after extension**, before redundancy projection.
@@ -222,6 +229,7 @@ compatibility with saved overlap outputs and correction reports.
 ## Documentation
 
 - [Research question](docs/research_question.md)
+- [Roadmap](docs/roadmap.md) and [roadmap history](docs/roadmap_history.md)
 - [Overlap architecture](docs/design.md)
 - [Benchmark plan and results](docs/benchmark_plan.md)
 - [Audited CarpeDeam backbone](docs/carpedeam_backend.md)

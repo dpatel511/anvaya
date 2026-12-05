@@ -102,6 +102,10 @@ clustered reads; that direction was rejected.
    recruitment and consensus before changing thresholds or adding graph logic.
 6. Run the fixed support-two configuration at 500k and profile runtime/RSS.
 
+The gates in this paragraph predate the 2026-10-01 single-species scope and
+were replaced on 2026-12-04 by the tiers in [the roadmap](roadmap.md); the
+rare-strain criterion is now reported, not blocking.
+
 Accuracy gates require no clean-data regression, no increase in false joins,
 no primary-reference loss and less than 1% rare-strain loss using an
 allele-sensitive metric. Continuity improvements must include NA50 or aligned

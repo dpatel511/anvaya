@@ -3,7 +3,7 @@
 These references motivate the overlap research direction. They do not establish
 equivalence between Anvaya's implementation and any published method.
 
-See [the 2026-09-06 survey and prototype roadmap](../docs/prototype_roadmap.md)
+See [the 2026-09-06 survey in the roadmap history](../docs/roadmap_history.md)
 for primary-source checks, pinned CarpeDeam/PenguiN source inspection, reuse
 decisions, benchmark limitations and the next implementation milestones.
 
@@ -42,8 +42,10 @@ overlap workflow requires independent ascertainment and calibration validation.
 
 ## Working research gap
 
-The active question is whether auditable raw-fragment overlap assembly can
-improve recovery while protecting low-abundance strain alleles. Candidate
+Before the 2026-10-01 single-species scope, the question was whether auditable
+raw-fragment overlap assembly can improve recovery while protecting
+low-abundance strain alleles. The current question is in
+[the research question](../docs/research_question.md). Candidate
 recruitment, per-base evidence and damage-aware consensus must be evaluated
 separately. The targeted survey does not establish novelty; comparative performance
 still requires a held-out benchmark assessment before publication.
@@ -55,7 +57,7 @@ still requires a held-out benchmark assessment before publication.
   removing a damage-aware edge. DOI:
   <https://doi.org/10.1093/bioinformatics/bti1114>.
 - Simpson and Durbin (2010) treat contained reads as redundant in an exact string
-  graph. For damaged metagenomic reads, Anvaya applies the narrower rule that a
+  graph. For damaged ancient reads, Anvaya applies the narrower rule that a
   contained sequence must have one exact parent/orientation/offset placement.
   DOI: <https://doi.org/10.1093/bioinformatics/btq217>.
 - Baaijens et al. (2017), SAVAGE, resolves strain paths using strongly supported
