@@ -65,6 +65,11 @@ def fixture(seed, panel, depth, damage, error_rate=0.0):
 def score(pool, references, origins, sequences=None, damage_events=(),
           reference_ambiguous_intervals=(), include_coordinate_states=False):
     """Score output with explicit 0-based origin and sequence compatibility evidence."""
+    # Ancestry describes candidate origins, including shared branch context.
+    # Consensus eligibility must not suppress those candidates during evaluation.
+    ancestry = getattr(pool, 'provenance_placements', ())
+    if ancestry and len(ancestry) != len(pool.active_derived):
+        raise ValueError('evaluation ancestry membership mismatch')
     lengths, coverage, sequence_coverage, contig_evidence = [], set(), set(), []
     coordinate_observations = {}
     counts = Counter()
@@ -85,7 +90,7 @@ def score(pool, references, origins, sequences=None, damage_events=(),
         lengths.append(len(sequence))
         transforms = set()
         damage_support = {}
-        for placement in record.raw_placements or ():
+        for placement in (ancestry[index] if ancestry else record.raw_placements or ()):
             ref, start, end, raw_reverse = origins[placement.read_index]
             reverse = raw_reverse != placement.reverse
             offset = (len(references[ref]) - end if reverse else start) - placement.offset

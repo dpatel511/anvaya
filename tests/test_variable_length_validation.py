@@ -1,7 +1,21 @@
+import csv
 import importlib.util
+import io
+import re
 import sys
 import unittest
 from pathlib import Path
+
+from anvaya.exact_string_graph import assemble_damage_aware_unitigs, assemble_exact_unitigs
+from anvaya.damage_placements import (
+    candidate_damage_placements, topology_consistent_placements,
+)
+from anvaya.graph_evidence import (
+    call_graph_conflicts, graph_base_evidence, select_linear_paths,
+    write_damage_graph, write_exact_graph,
+)
+from anvaya.raw_consensus import DamageProfile
+from anvaya.sequences import reverse_complement
 
 
 root = Path(__file__).resolve().parents[1]
@@ -67,6 +81,113 @@ class VariableLengthValidationTests(unittest.TestCase):
         self.assertEqual(len(high[1]), 4 * len(low[1]))
         with self.assertRaisesRegex(ValueError, "positive"):
             validation.fixture(199001, "unique", .25, .002, coverage=0)
+
+    def test_lost_strain_interval_remains_ambiguous_graph_evidence(self):
+        references, reads, origins = validation.fixture(
+            199001, "strains", .25, .002, coverage=2,
+        )
+        covering = [
+            index for index, (reference, start, stop, _) in enumerate(origins)
+            if reference == 1 and start <= 2069 < stop
+        ]
+        self.assertEqual(covering, [33])  # 0-based reference coordinate
+        start, stop = origins[33][1:3]
+        self.assertEqual((start, stop), (2069, 2120))
+        self.assertEqual(references[0][start:stop], references[1][start:stop])
+        self.assertEqual(
+            reverse_complement(reads[33].sequence), references[1][start:stop]
+        )
+        graph = assemble_exact_unitigs(reads)
+        graph_evidence = graph_base_evidence(graph, reads)
+        self.assertIn(33, graph_evidence["unresolved_raw_indices"])
+        selected = select_linear_paths(graph, reads)
+        placements = [
+            item for item in graph.evidence_placements if item.raw_index == 33
+        ]
+        self.assertEqual(len(placements), 2)
+        affected_nodes = {placement.topology_node for placement in placements}
+        affected_paths = {
+            index for index, unitig in enumerate(graph.unitigs)
+            if any(node in affected_nodes for node, _, _ in unitig.layout)
+        }
+        self.assertTrue(affected_paths)
+        self.assertTrue(affected_paths.isdisjoint(selected["eligible_unitig_indices"]))
+
+        gfa, provenance = io.StringIO(), io.StringIO()
+        write_exact_graph(
+            graph, reads, gfa, provenance, selected["eligible_unitig_indices"]
+        )
+        rows = list(csv.DictReader(io.StringIO(provenance.getvalue()), delimiter="\t"))
+        self.assertEqual(sum(row["raw_index"] == "33" for row in rows), 2)
+        self.assertEqual(selected["graph_placed_reads"], len(reads))
+
+    def test_clean_20x_long_unitig_remains_a_supported_linear_path(self):
+        _, reads, _ = validation.fixture(
+            199001, "unique", 0.0, 0.0, coverage=20,
+        )
+        graph = assemble_exact_unitigs(reads)
+        selected = select_linear_paths(graph, reads)
+        longest = max(range(len(graph.unitigs)), key=lambda index: len(graph.unitigs[index].sequence))
+        self.assertEqual(len(graph.unitigs[longest].sequence), 2398)
+        self.assertIn(longest, selected["eligible_unitig_indices"])
+        self.assertEqual(selected["graph_placed_reads"], len(reads))
+
+    def test_damage_edges_keep_conflicting_raw_graph_bases_distinct(self):
+        _, reads, _ = validation.fixture(
+            199001, "strains", .25, .002, coverage=2,
+        )
+        rates = tuple(.25 * .65 ** position for position in range(5))
+        profile = DamageProfile(rates, rates)
+        graph, _ = assemble_damage_aware_unitigs(reads, profile)
+        candidates = candidate_damage_placements(reads, graph.topology_sequences, profile)
+        self.assertEqual(len(candidates), 3)
+        self.assertEqual(topology_consistent_placements(graph, reads, candidates), ())
+        evidence = graph_base_evidence(graph, reads)
+        self.assertEqual(
+            evidence["represented_read_bases"], sum(len(read.sequence) for read in reads)
+        )
+        self.assertGreater(evidence["correction_conflict_positions"], 0)
+        self.assertIn(33, evidence["unresolved_raw_indices"])
+        self.assertEqual(evidence["unresolved_read_base_counts"][33], 1)
+        calls = call_graph_conflicts(graph, reads, profile)
+        self.assertEqual(len(calls), evidence["correction_conflict_positions"])
+        self.assertTrue(all(call["called_base"] in "ACGTN" for call in calls))
+        gfa, placements, conflicts = io.StringIO(), io.StringIO(), io.StringIO()
+        write_damage_graph(graph, reads, profile, gfa, placements, conflicts)
+        self.assertNotIn("\nP\t", gfa.getvalue())
+        segments = {
+            fields[1]: fields[2]
+            for line in gfa.getvalue().splitlines()
+            if (fields := line.split("\t"))[0] == "S"
+        }
+        for line in gfa.getvalue().splitlines():
+            fields = line.split("\t")
+            if fields[0] != "L":
+                continue
+            source = segments[fields[1]]
+            target = segments[fields[3]]
+            if fields[2] == "-":
+                source = reverse_complement(source)
+            if fields[4] == "-":
+                target = reverse_complement(target)
+            operations = re.findall(r"(\d+)([=XM])", fields[5])
+            overlap = sum(int(length) for length, _ in operations)
+            self.assertEqual("".join(f"{length}{op}" for length, op in operations), fields[5])
+            for source_base, target_base, operation in zip(
+                source[-overlap:], target[:overlap],
+                "".join(op * int(length) for length, op in operations),
+            ):
+                self.assertEqual(source_base == target_base, operation != "X")
+        self.assertEqual(
+            len(list(csv.DictReader(io.StringIO(conflicts.getvalue()), delimiter="\t"))),
+            len(calls),
+        )
+        self.assertEqual(
+            {int(row["raw_index"]) for row in csv.DictReader(
+                io.StringIO(placements.getvalue()), delimiter="\t"
+            )},
+            set(range(len(reads))),
+        )
 
     def test_case_identities_are_deterministic_and_content_sensitive(self):
         first = validation.evaluate(199001, *validation.SCENARIOS[0], coverage=2)
