@@ -25,6 +25,15 @@ python3 -m pip install -e .
 anvaya --help
 ```
 
+For development and benchmarks on Linux/WSL, `environment.yml` pins Python
+3.13, pysam and the comparator and evaluation tools (QUAST, SPAdes, MEGAHIT,
+CarpeDeam, SeqKit, BWA, samtools, BCFtools):
+
+```bash
+conda env create -f environment.yml
+conda activate anvaya
+```
+
 ## Assembly
 
 The repository includes a reproducible CarpeDeam safe-mode comparator runner.
