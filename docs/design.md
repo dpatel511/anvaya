@@ -1,9 +1,10 @@
 # Overlap architecture
 
 Anvaya assembles whole fragments using bounded overlap-layout-consensus stages.
-The initial scope is ancient bacterial and archaeal metagenomes sequenced from
-untreated double-stranded libraries, with merged fragments as the initial input
-model. The assembler does not require a reference genome.
+The scope is single-species ancient bacterial DNA with one predominant strain,
+sequenced from untreated double-stranded libraries, with merged fragments as
+the input model (see [the roadmap](roadmap.md)). The assembler does not require
+a reference genome.
 
 ## Module responsibilities
 
@@ -87,4 +88,4 @@ helpers were retained from that research infrastructure.
 
 The cleanup changes imports and the available commands, not overlap thresholds,
 consensus, selection policy or FASTA serialization. Future algorithm changes
-must pass the [benchmark plan](benchmark_plan.md).
+must pass the acceptance gates in [the roadmap](roadmap.md).

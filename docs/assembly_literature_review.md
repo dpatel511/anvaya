@@ -2,7 +2,7 @@
 
 Reviewed 2026-09-26. Scope: short ancient fragments, overlapping reads, mixed
 strains and variable depth. This is an evidence note supporting
-[the active roadmap](prototype_roadmap.md), not a second implementation contract.
+[the roadmap history](roadmap_history.md), not a second implementation contract.
 No assembler changes or dataset runs were performed for this review.
 
 Only published peer-reviewed papers support the recommendations below: eight

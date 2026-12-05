@@ -53,9 +53,9 @@ contiguity.
 The 50k run passed resources and output/read count but failed the N50-response
 gate (62 to 65 bp). Its exact-cohort mapping proxy found 535 overlap components
 among 578 eligible reads, with a longest optimistic component of 178 bp and
-65/70 candidate recall. Do not scale this ordered prefix further. Current
-contiguity development uses the truth-known coverage ladder described in
-[the prototype roadmap](prototype_roadmap.md). No candidate graph has passed
+65/70 candidate recall. Do not scale this ordered prefix further. Later
+contiguity development used the truth-known coverage ladder described in
+[the roadmap history](roadmap_history.md). No candidate graph has passed
 the required coordinate-safety gate for production use.
 
 The Phase B unresolved-containment candidate passed development but failed its
