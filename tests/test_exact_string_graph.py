@@ -230,6 +230,31 @@ class ExactStringGraphTests(unittest.TestCase):
         self.assertIn("ACGTACGT", {unitig.sequence for unitig in first.unitigs})
         self.assertTrue(any(len(unitig.layout) == 2 for unitig in first.unitigs))
 
+    def test_cycle_returning_to_branch_preserves_closing_edge_and_tip(self):
+        # The tip sorts before the cycle edge. Treating an unvisited closing
+        # edge as a pure cycle would walk into that tip and index an empty list.
+        reads = [Read('branch', 'AAACCC'), Read('tip', 'CCCGTA'), Read('cycle', 'CCCAAA')]
+        expected = {'AAACCCGTA', 'AAACCCAAACCC'}
+        for ordered in (reads, list(reversed(reads)),
+                        [Read(r.name, reverse_complement(r.sequence)) for r in reads]):
+            with self.subTest(order=[r.name for r in ordered]):
+                graph = assemble_exact_unitigs(ordered, minimum_overlap=3)
+                self.assertEqual({u.sequence for u in graph.unitigs}, expected)
+                spelled = set()
+                for unitig in graph.unitigs:
+                    for index, reverse, offset in unitig.layout:
+                        source = graph.topology_sequences[index]
+                        if reverse:
+                            source = reverse_complement(source)
+                        self.assertEqual(unitig.sequence[offset:offset + len(source)], source)
+                    spelled.update(((a[0], a[1]), (b[0], b[1]))
+                                   for a, b in zip(unitig.layout, unitig.layout[1:]))
+                for edge in graph.reduced_edges:
+                    key = (edge.source, edge.target)
+                    mirror = ((edge.target[0], not edge.target[1]),
+                              (edge.source[0], not edge.source[1]))
+                    self.assertTrue(key in spelled or mirror in spelled)
+
     def test_prefix_and_suffix_containments_never_become_edges(self):
         graph = assemble_exact_unitigs([
             Read("parent", "AAAACCCCGGGG"),

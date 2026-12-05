@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import os
 import random
 import subprocess
 import sys
@@ -242,6 +243,68 @@ class CliTests(unittest.TestCase):
             args[2] = str(fastq)
             with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 main(args)
+
+    def test_damage_assemble_rejects_existing_destination_before_loading(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            existing = root / "before.fa"
+            existing.write_text("keep\n", encoding="utf-8")
+            args = [
+                "damage-assemble", "-i", str(root / "reads.fq"),
+                "--profile-prefix", str(root / "profile"),
+                "--output-before", str(existing),
+                "--output-consensus", str(root / "after.fa"),
+                "--diagnostics", str(root / "diagnostics.json"),
+            ]
+            with patch("anvaya.cli.load_reads") as load, \
+                    redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                main(args)
+            load.assert_not_called()
+            self.assertEqual(existing.read_text(encoding="utf-8"), "keep\n")
+            self.assertFalse((root / "after.fa").exists())
+
+    def test_damage_assemble_failed_publication_removes_partial_outputs(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fastq = root / "reads.fq"
+            fastq.write_text("@r\n" + "A" * 40 + "\n+\n" + "D" * 40 + "\n",
+                             encoding="utf-8")
+            prefix = root / "profile"
+            header = [f"{a}>{b}" for a in "ACGT" for b in "ACGT" if a != b]
+            for end in ("5p", "3p"):
+                Path(f"{prefix}{end}.prof").write_text(
+                    "\t".join(header) + "\n" + "\t".join("0" for _ in header) + "\n",
+                    encoding="utf-8",
+                )
+            before = root / "before.fa"
+            after = root / "after.fa"
+            diagnostics = root / "diagnostics.json"
+            args = [
+                "damage-assemble", "-i", str(fastq),
+                "--profile-prefix", str(prefix),
+                "--output-before", str(before),
+                "--output-consensus", str(after),
+                "--diagnostics", str(diagnostics),
+            ]
+            original_link = os.link
+            publications = 0
+
+            def fail_second_publication(source, destination):
+                nonlocal publications
+                publications += 1
+                if publications == 2:
+                    raise OSError("publish failed")
+                original_link(source, destination)
+
+            with patch("anvaya.cli.os.link", side_effect=fail_second_publication), \
+                    redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()), \
+                    self.assertRaises(SystemExit):
+                main(args)
+            self.assertFalse(before.exists())
+            self.assertFalse(after.exists())
+            self.assertFalse(diagnostics.exists())
+            self.assertEqual(sorted(path.name for path in root.iterdir()),
+                             ["profile3p.prof", "profile5p.prof", "reads.fq"])
 
 
 if __name__ == "__main__":

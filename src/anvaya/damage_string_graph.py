@@ -1,6 +1,7 @@
 """Bounded exact and damage-aware read-overlap string graph."""
 from collections import Counter, defaultdict
 from dataclasses import asdict, replace
+from math import exp, log
 from time import perf_counter
 
 from anvaya.overlap_assembly import (
@@ -13,7 +14,7 @@ from anvaya.overlap_index import _anchor_index
 from anvaya.overlap_progressive import ProgressiveSequencePool
 from anvaya.overlap_progressive_links import _add_bidirected_edge
 from anvaya.phase_graph import phase_graph_components
-from anvaya.raw_consensus import DamageProfile, RawPlacement
+from anvaya.raw_consensus import DamageProfile, RawPlacement, observation_likelihoods
 from anvaya.reads import Read
 from anvaya.sequences import reverse_complement
 
@@ -83,7 +84,7 @@ def _exact_containment_candidates(sequences, maximum_seed_length=31):
 
 def _damage_compatible_edge(
     reads, molecule_ids, source_sequence, target_sequence, offset, profile,
-    raw_candidates,
+    raw_candidates, *, profile_posterior_gate=False,
 ):
     """Accept only mismatches explained by supplied terminal damage.
 
@@ -102,6 +103,7 @@ def _damage_compatible_edge(
     corrections = []
     for source_position in mismatches:
         observations = defaultdict(set)
+        observation_qualities = {}
         missing_quality = low_quality = False
         for raw in raw_candidates:
             if not raw.offset <= source_position < raw.offset + len(raw.sequence):
@@ -121,11 +123,21 @@ def _damage_compatible_edge(
                 low_quality = True
                 continue
             raw_base = reads[raw_index].sequence[raw_position]
-            observations[molecule_ids[raw_index]].add(
-                (raw_base, raw_position, len(reads[raw_index].sequence), effective_reverse)
+            observation = (
+                raw_base, raw_position, len(reads[raw_index].sequence), effective_reverse,
             )
+            molecule = molecule_ids[raw_index]
+            observations[molecule].add(observation)
+            if profile_posterior_gate:
+                key = molecule, observation
+                observation_qualities[key] = max(
+                    qualities[raw_position], observation_qualities.get(key, -1),
+                )
 
-        unambiguous = [next(iter(values)) for values in observations.values() if len(values) == 1]
+        unambiguous = [
+            (molecule, next(iter(values)))
+            for molecule, values in observations.items() if len(values) == 1
+        ]
         # The two edge endpoints propose the link; a third molecule supplies
         # independent allele evidence rather than letting a pair explain itself.
         if len(unambiguous) < 3:
@@ -138,7 +150,7 @@ def _damage_compatible_edge(
         compatible_latents = []
         for latent in observed_bases:
             exact = damaged = 0
-            for raw_base, raw_position, read_length, reverse in unambiguous:
+            for _, (raw_base, raw_position, read_length, reverse) in unambiguous:
                 raw_latent = _complement(latent) if reverse else latent
                 if raw_base == raw_latent:
                     exact += 1
@@ -159,6 +171,23 @@ def _damage_compatible_edge(
                     compatible_latents.append(latent)
         if len(compatible_latents) != 1:
             return (), "non_directional_or_internal"
+        if profile_posterior_gate:
+            log_likelihoods = [0.0] * 4
+            for molecule, observation in unambiguous:
+                raw_base, raw_position, read_length, reverse = observation
+                probabilities = observation_likelihoods(
+                    raw_base, observation_qualities[molecule, observation],
+                    raw_position, read_length, reverse, profile,
+                )
+                for index, probability in enumerate(probabilities):
+                    log_likelihoods[index] += log(max(probability, 1e-300))
+            latent_index = "ACGT".index(compatible_latents[0])
+            maximum = max(log_likelihoods)
+            posterior = exp(log_likelihoods[latent_index] - maximum) / sum(
+                exp(value - maximum) for value in log_likelihoods
+            )
+            if posterior < 0.99:
+                return (), "profile_uncertain"
         corrections.append((source_position, compatible_latents[0]))
     return tuple(corrections), "damage_compatible"
 
@@ -198,16 +227,18 @@ def assemble(
     edge_counts = Counter()
     candidate_search = _CandidateDiagnostics()
     raw_candidate_search = _CandidateDiagnostics()
+    raw_candidate_ids = list(range(len(reads)))
+    node_candidate_ids = list(range(len(nodes)))
     started = perf_counter()
     for index, node in enumerate(nodes):
         raw_candidates = _candidate_alignments(
-            node.sequence, reads, list(range(len(reads))), raw_anchors, set(),
+            node.sequence, reads, raw_candidate_ids, raw_anchors, set(),
             anchor_k=15, anchors_per_read=8, maximum_anchor_occurrences=100,
             minimum_anchor_matches=1, minimum_overlap=30, minimum_identity=.9,
             minimum_ry_identity=.99, position_bits=position_bits,
             target_window=maximum_length, diagnostics=raw_candidate_search,
         ) if damage_profile is not None else ()
-        candidates = _candidate_alignments(node.sequence, nodes, list(range(len(nodes))), anchors, {index},
+        candidates = _candidate_alignments(node.sequence, nodes, node_candidate_ids, anchors, {index},
             anchor_k=15, anchors_per_read=8, maximum_anchor_occurrences=100,
             minimum_anchor_matches=1, minimum_overlap=30,
             minimum_identity=.9 if damage_profile is not None else 1.,

@@ -2,8 +2,8 @@
 
 All offsets are 0-based. Topology is built from unique canonical strings while
 raw-read placements remain immutable evidence for later consensus integration.
-This module is intentionally unavailable from the production CLI: its Phase B
-damage integration failed the frozen coordinate-safety gate.
+This module is intentionally unavailable from the production CLI: its
+damage integration failed coordinate-safety validation.
 """
 
 from collections import Counter, defaultdict
@@ -65,6 +65,9 @@ class UnitigEvidencePool:
 
     records: tuple[SequenceRecord, ...]
     derived: tuple[SequenceRecord, ...]
+    # All possible raw-to-unitig mappings, including shared branch context.
+    # These describe ancestry possibilities, NOT independent consensus votes.
+    provenance_placements: tuple[tuple[RawPlacement, ...], ...] = ()
 
     @property
     def active_derived(self) -> tuple[SequenceRecord, ...]:
@@ -332,9 +335,12 @@ def _unitigs(
             visited_edges.add((first.source, first.target))
             while len(incoming[path[-1]]) == 1 and len(outgoing[path[-1]]) == 1:
                 edge = outgoing[path[-1]][0]
-                if edge.target in path:
-                    break
                 visited_edges.add((edge.source, edge.target))
+                if edge.target in path:
+                    # A loop returning to its branch endpoint is a complete
+                    # linear unitig, not a leftover isolated cycle.
+                    path.append(edge.target)
+                    break
                 path.append(edge.target)
             candidate = tuple(path)
             paths.setdefault(_linear_key(candidate), candidate)
@@ -454,6 +460,7 @@ def assemble_damage_aware_unitigs(
     molecule_ids: list[int] | None = None,
     *,
     minimum_overlap: int = 30,
+    profile_posterior_gate: bool = False,
 ) -> tuple[ExactStringGraph, dict]:
     """Add one evidence-gated damage-compatible layer to the exact topology."""
     molecules = list(range(len(reads))) if molecule_ids is None else molecule_ids
@@ -521,6 +528,7 @@ def assemble_damage_aware_unitigs(
                 candidate.offset,
                 profile,
                 raw_candidates,
+                profile_posterior_gate=profile_posterior_gate,
             )
             classifications[reason] += 1
             if reason != "damage_compatible":
@@ -612,6 +620,13 @@ def evidence_pool(
                     (unitig_index, reverse, offset)
                 )
 
+    provenance_by_unitig: dict[int, list[RawPlacement]] = defaultdict(list)
+    for raw_index, placements in sorted(proposed.items()):
+        for unitig_index, reverse, offset in sorted(placements):
+            provenance_by_unitig[unitig_index].append(RawPlacement(
+                raw_index, offset, reverse, 0, len(reads[raw_index].sequence),
+            ))
+
     unique = {
         raw_index: next(iter(placements))
         for raw_index, placements in proposed.items()
@@ -653,7 +668,11 @@ def evidence_pool(
         if len(placements) != 1
     )
     missing = sorted(set(range(len(reads))) - set(proposed))
-    return UnitigEvidencePool(original.records, tuple(derived)), {
+    provenance = tuple(
+        tuple(provenance_by_unitig.get(index, ()))
+        for index in range(len(graph.unitigs))
+    )
+    return UnitigEvidencePool(original.records, tuple(derived), provenance), {
         "placed_raw_reads": len(unique),
         "ambiguous_raw_reads": len(ambiguous),
         "missing_raw_reads": len(missing),
