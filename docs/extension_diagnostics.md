@@ -19,13 +19,10 @@ cluster discovery and reciprocal reverse searches. One read can generate multipl
 offsets and be evaluated in multiple rounds; do not interpret these counts as read
 recall. Existing later progressive-iteration rejection counters remain separate.
 
-For truth-based candidate recall, run:
-
-```bash
-PYTHONPATH=src python experiments/extension_candidate_recall.py --output NEW_DIR
-```
-
-This uses 640 small synthetic cases with known extending read/strand/offset triples,
+The truth-based candidate-recall benchmark `experiments/extension_candidate_recall.py`
+was removed on 2026-12-05 (#78); recover it with
+`git show 08cbb77:experiments/extension_candidate_recall.py`. It used 640 small
+synthetic cases with known extending read/strand/offset triples,
 50/100 bp reads, 30/40 bp overlaps, damage 0/.4 and independent sequencing-error
 probability 0/.01, both orientations and 20 seeds. Each target has one true partner
 and three random decoys. Positions/offsets are **0-based**, overlaps half-open.
