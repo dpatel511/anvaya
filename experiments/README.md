@@ -7,6 +7,7 @@ and assemblies belong in ignored `results/` or `generated/` directories.
 |---|---|
 | `overlap_regression.py` | Deterministic five-seed/six-scenario CLI regression with before/after FASTA hash comparison |
 | `overlap_regression.json` | Versioned fixture data and recovery configuration |
+| `m1_region.py`, `m1_benchmark.json` | Pinned M1 reference and 1 Mb region (0-based, half-open) with its SHA256 and rRNA operon positions; extracts the region from a local NC_000964.3 FASTA |
 
 Run from the repository root:
 

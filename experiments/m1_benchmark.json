@@ -1,0 +1,31 @@
+{
+  "description": "M1 benchmark reference and pinned region. Coordinates are 0-based, half-open on the linear NC_000964.3 record as distributed by NCBI. Hashes are SHA256 of the uppercase sequence without header or line breaks.",
+  "reference": {
+    "accession": "NC_000964.3",
+    "title": "Bacillus subtilis subsp. subtilis str. 168 complete genome",
+    "length": 4215606,
+    "sequence_sha256": "71572ae0b98f44a6382b29e194e56c1f7d87477be8f53915fb06816f886b17b7"
+  },
+  "region": {
+    "start": 150000,
+    "stop": 1150000,
+    "sequence_sha256": "b0e1b607dabb466be32b5d0853ba42e245bb3e987bcffc0653d4c4439fb91ac5"
+  },
+  "rrna_annotation": {
+    "source": "NCBI E-utilities efetch, db=nuccore, id=NC_000964.3, rettype=ft",
+    "retrieved": "2026-12-05",
+    "operon_span": "first to last rRNA gene of the operon; spacer tRNA genes are not listed"
+  },
+  "rrna_operons": [
+    {"name": "rrnO", "strand": "+", "start": 9809, "stop": 14810, "in_region": false, "genes": {"16S": [9809, 11364], "23S": [11708, 14636], "5S": [14691, 14810]}},
+    {"name": "rrnA", "strand": "+", "start": 30278, "stop": 35355, "in_region": false, "genes": {"16S": [30278, 31832], "23S": [32176, 35103], "5S": [35236, 35355]}},
+    {"name": "rrnJ", "strand": "+", "start": 90535, "stop": 95354, "in_region": false, "genes": {"16S": [90535, 92089], "23S": [92253, 95181], "5S": [95236, 95354]}},
+    {"name": "rrnW", "strand": "+", "start": 96391, "stop": 101211, "in_region": false, "genes": {"16S": [96391, 97945], "23S": [98109, 101037], "5S": [101092, 101211]}},
+    {"name": "rrnI", "strand": "+", "start": 160892, "stop": 165707, "in_region": true, "genes": {"16S": [160892, 162445], "23S": [162609, 165535], "5S": [165590, 165707]}},
+    {"name": "rrnH", "strand": "+", "start": 166499, "stop": 171314, "in_region": true, "genes": {"16S": [166499, 168053], "23S": [168217, 171141], "5S": [171196, 171314]}},
+    {"name": "rrnG", "strand": "+", "start": 171497, "stop": 176315, "in_region": true, "genes": {"16S": [171497, 173049], "23S": [173213, 176141], "5S": [176196, 176315]}},
+    {"name": "rrnE", "strand": "+", "start": 635432, "stop": 640254, "in_region": true, "genes": {"16S": [635432, 636987], "23S": [637154, 640082], "5S": [640137, 640254]}},
+    {"name": "rrnD", "strand": "+", "start": 946695, "stop": 951572, "in_region": true, "genes": {"16S": [946695, 948250], "23S": [948417, 951345], "5S": [951456, 951572]}},
+    {"name": "rrnB", "strand": "-", "start": 3173817, "stop": 3178640, "in_region": false, "genes": {"5S": [3173817, 3173935], "23S": [3173990, 3176918], "16S": [3177085, 3178640]}}
+  ]
+}
