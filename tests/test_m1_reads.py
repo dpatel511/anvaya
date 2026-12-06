@@ -154,7 +154,7 @@ class ConfigTests(unittest.TestCase):
         self.assertNotEqual(stage_seed(1, 5, 'art'), stage_seed(1, 10, 'art'))
 
 
-@unittest.skipUnless((GARGAMMEL_BIN / 'fragSim').exists() and ADAPTERREMOVAL.exists(),
+@unittest.skipUnless(os.path.isfile(GARGAMMEL_BIN / 'fragSim') and os.path.isfile(ADAPTERREMOVAL),
                      'gargammel, ART or AdapterRemoval not installed')
 class EndToEndTests(unittest.TestCase):
     def test_tiny_reference_is_reproducible_and_traceable(self):
