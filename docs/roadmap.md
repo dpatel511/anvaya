@@ -68,7 +68,7 @@ is judged until both are done. Issues for M3–M5 are opened when M2 is done.
   rRNA operons, pinned by 0-based half-open interval and SHA256 (#68). The full
   genome at 5x only as a scale check.
 - Reads simulated with gargammel fragSim and ART (#70): log-normal fragment
-  lengths fitted to the development dataset (median about 58 bp, 30–150 bp),
+  lengths fitted to the development dataset (simulated median 59 bp, 30–150 bp),
   ART HS25 paired reads merged by AdapterRemoval. Damage none, moderate and
   heavy; depths 5x, 10x and 20x; three fresh seeds never used in development;
   27 read sets.

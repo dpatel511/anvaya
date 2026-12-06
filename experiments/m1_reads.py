@@ -167,10 +167,12 @@ def fastq_records(path):
             yield header.rstrip('\n')[1:], sequence, quality
 
 
-def run(command, cwd, log_name):
-    with open(cwd / log_name, 'w') as log_handle:
-        subprocess.run([str(part) for part in command], cwd=cwd, check=True,
-                       stdout=subprocess.DEVNULL, stderr=log_handle)
+def run(tools, command, cwd, log_path, stdout=subprocess.DEVNULL):
+    """Run a tool named by command[0]; return the command line as recorded."""
+    with open(log_path, 'w') as log_handle:
+        subprocess.run([tools[command[0]], *map(str, command[1:])], cwd=cwd, check=True,
+                       stdout=stdout, stderr=log_handle)
+    return ' '.join(map(str, command))
 
 
 def tool_versions(tools):
@@ -199,15 +201,15 @@ def simulate_depth(region, outdir, seed, depth, damages, config, tools):
     count = round(depth * region_length / mean)
     seeds = {stage: stage_seed(seed, depth, stage) for stage in ('fragments', 'damage', 'adapters', 'art')}
     scale = config['damage']['levels']
-    results = {}
+    results, commands = {}, []
     outdir.mkdir(parents=True)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        with open(work / 'fragments.fa', 'w') as handle, open(outdir / 'fragSim.log', 'w') as log_handle:
-            subprocess.run([str(part) for part in (tools['fragSim'], '-n', count, '--loc', fragments['loc'],
-                            '--scale', fragments['scale'], '-m', fragments['min'], '-M', fragments['max'],
-                            '--seed', seeds['fragments'], region.resolve())],
-                           cwd=work, check=True, stdout=handle, stderr=log_handle)
+        with open(work / 'fragments.fa', 'w') as handle:
+            commands.append(run(tools, ['fragSim', '-n', count, '--loc', fragments['loc'], '--scale',
+                                        fragments['scale'], '-m', fragments['min'], '-M', fragments['max'],
+                                        '--seed', seeds['fragments'], region.name],
+                                region.parent, outdir / 'fragSim.log', stdout=handle))
         for level in damages:
             five = [min(1.0, value * scale[level]) for value in config['damage']['five_prime_ct']]
             three = [min(1.0, value * scale[level]) for value in config['damage']['three_prime_ga']]
@@ -225,18 +227,23 @@ def simulate_depth(region, outdir, seed, depth, damages, config, tools):
                     amplicon = art_amplicon(damaged, adapters['forward'], adapters['reverse'],
                                             config['read_length'], filler)
                     handle.write(f'>{key}\n{amplicon}\n')
-            run([tools['art_illumina'], '-amp', '-p', '-na', '-ss', config['art_profile'], '-l',
-                 config['read_length'], '-c', 1, '-rs', seeds['art'], '-i', 'amplicons.fa', '-o', 'art_'],
-                scratch, 'art.log')
-            run([tools['AdapterRemoval'], '--file1', 'art_1.fq', '--file2', 'art_2.fq', '--basename', 'ar',
-                 '--adapter1', adapters['forward'], '--adapter2', adapters['reverse'],
-                 '--collapse-deterministic', '--minlength', fragments['min'], '--minalignmentlength', 11,
-                 '--threads', 1], scratch, 'AdapterRemoval.log')
+            for command, log in (
+                    (['art_illumina', '-amp', '-p', '-na', '-ss', config['art_profile'], '-l',
+                      config['read_length'], '-c', 1, '-rs', seeds['art'], '-i', 'amplicons.fa', '-o', 'art_'],
+                     'art.log'),
+                    (['AdapterRemoval', '--file1', 'art_1.fq', '--file2', 'art_2.fq', '--basename', 'ar',
+                      '--adapter1', adapters['forward'], '--adapter2', adapters['reverse'],
+                      '--collapse-deterministic', '--minlength', fragments['min'], '--minalignmentlength', 11,
+                      '--threads', 1], 'AdapterRemoval.log')):
+                line = run(tools, command, scratch, scratch / log)
+                if line not in commands:
+                    commands.append(line)
             results[level] = publish_reads(scratch, seed, depth, truth, region_length)
             (outdir / level).mkdir()
             for name in FINAL:
                 shutil.copyfile(scratch / name, outdir / level / name)
-    return dict(seeds=seeds, fragments=count, expected_fragment_mean=round(mean, 4), sets=results)
+    return dict(seeds=seeds, fragments=count, expected_fragment_mean=round(mean, 4), commands=commands,
+                sets=results)
 
 
 def publish_reads(out, seed, depth, truth, region_length):
@@ -287,7 +294,11 @@ def generate(args):
         region = staging / 'region.fa'
         shutil.copyfile(args.region, region)
         subprocess.run([tools['samtools'], 'faidx', 'region.fa'], cwd=staging, check=True)
-        manifest = dict(config_sha256=file_sha256(args.config), region_sha256=benchmark['region']['sequence_sha256'],
+        canonical = json.dumps(config, sort_keys=True, separators=(',', ':')).encode()
+        source = Path(__file__).read_bytes().replace(b'\r\n', b'\n')
+        manifest = dict(config=config, config_sha256=hashlib.sha256(canonical).hexdigest(),
+                        generator_sha256=hashlib.sha256(source).hexdigest(),
+                        region_sha256=benchmark['region']['sequence_sha256'],
                         tools=tool_versions(tools), seeds=seeds, depths=depths, damage=damages, runs={})
         for seed in seeds:
             for depth in depths:
