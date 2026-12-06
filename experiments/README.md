@@ -8,6 +8,7 @@ and assemblies belong in ignored `results/` or `generated/` directories.
 | `overlap_regression.py` | Deterministic five-seed/six-scenario CLI regression with before/after FASTA hash comparison |
 | `overlap_regression.json` | Versioned fixture data and recovery configuration |
 | `m1_region.py`, `m1_benchmark.json` | Pinned M1 reference and 1 Mb region (0-based, half-open) with its SHA256 and rRNA operon positions; extracts the region from a local NC_000964.3 FASTA |
+| `m1_reads.py`, `m1_reads.json` | M1 read matrix (3 seeds x 5/10/20x x none/moderate/heavy damage): fragSim fragments, damage from the pinned Troy-fitted profile (also written as the oracle `.prof` files), ART HS25 reads, AdapterRemoval merging; one manifest of seeds, tool versions and SHA256s |
 
 Run from the repository root:
 

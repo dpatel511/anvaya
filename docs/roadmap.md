@@ -67,10 +67,17 @@ is judged until both are done. Issues for M3–M5 are opened when M2 is done.
 - A contiguous 1 Mb region of *B. subtilis* 168 (NC_000964.3) containing several
   rRNA operons, pinned by 0-based half-open interval and SHA256 (#68). The full
   genome at 5x only as a scale check.
-- Reads from gargammel: ART qualities, Briggs double-stranded damage, log-normal
-  fragment lengths (median about 50 bp, 30–150 bp), merged. Damage none,
-  moderate and heavy; depths 5x, 10x and 20x; three fresh seeds never used in
-  development; 27 read sets.
+- Reads simulated with gargammel fragSim and ART (#70): log-normal fragment
+  lengths fitted to the development dataset (median about 58 bp, 30–150 bp),
+  ART HS25 paired reads merged by AdapterRemoval. Damage none, moderate and
+  heavy; depths 5x, 10x and 20x; three fresh seeds never used in development;
+  27 read sets.
+- Damage (agreed 2026-12-06): moderate is the development dataset's own
+  per-position 5′ C→T and 3′ G→A curve (terminal about 17%, background
+  subtracted), heavy doubles every rate. It replaces deamSim's parametric
+  Briggs model so that the generator and the supplied oracle profile are the
+  same model. The M1 generator applies it itself, not deamSim, because deamSim
+  applies each end's profile to the nearer half of a molecule only.
 - Arms: Anvaya production; quality-exact; MEGAHIT with a low k-list and
   `--min-contig-len 100`; MEGAHIT plus reads mapped back and BCFtools consensus;
   CarpeDeam safe mode through the audited wrapper. The true generating damage
@@ -119,9 +126,9 @@ own de Bruijn graph assembler (commit `d411b31`) with several k values.
 
 ## Decision notes
 
-- **M0:** open. Done: #63 (PR #77), #78 (PR #79), #66 (PR #80), #64 (PR #81),
-  #65 (PR #82). Remaining: #67.
-- **M1:** not started.
+- **M0:** done. #63 (PR #77), #78 (PR #79), #66 (PR #80), #64 (PR #81),
+  #65 (PR #82), #67 (PR #83).
+- **M1:** open. Done: #68 (PR #84), #69 (PR #85). In progress: #70.
 - **M2:** not started.
 - **M3:** not started.
 - **M4:** not started.
