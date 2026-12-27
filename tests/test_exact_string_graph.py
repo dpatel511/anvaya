@@ -195,6 +195,33 @@ class ExactStringGraphTests(unittest.TestCase):
             ["AAAACCCCGGTT"],
         )
 
+    def test_unresolved_repeat_never_joins_flanks(self):
+        # Two loci share a 40 bp repeat that no read spans: aRc and bRd.
+        rng = random.Random(101)
+        a, b, repeat, c, d = (
+            "".join(rng.choices("ACGT", k=size)) for size in (30, 30, 40, 30, 30)
+        )
+        genome = [a + repeat + c, b + repeat + d]
+        genome += [reverse_complement(sequence) for sequence in genome]
+        sequences = [a + repeat, b + repeat, repeat + c, repeat + d]
+        flipped = [reverse_complement(sequence) for sequence in sequences]
+        for name, reads in (
+            ("forward", sequences),
+            ("reverse", flipped),
+            ("mixed", [sequences[0], flipped[1], flipped[2], sequences[3]]),
+        ):
+            with self.subTest(name):
+                graph = assemble_exact_unitigs(
+                    [Read(str(i), sequence) for i, sequence in enumerate(reads)],
+                    minimum_overlap=30,
+                )
+                for unitig in graph.unitigs:
+                    self.assertTrue(any(unitig.sequence in locus for locus in genome))
+                self.assertEqual(
+                    sorted(index for unitig in graph.unitigs for index, _, _ in unitig.layout),
+                    list(range(4)),
+                )
+
     def test_branch_cycle_and_isolated_node_are_deterministic(self):
         branch_reads = [
             Read("stem", "AAAACGTC"),
@@ -206,8 +233,8 @@ class ExactStringGraphTests(unittest.TestCase):
             Read(read.name, reverse_complement(read.sequence))
             for read in reversed(branch_reads)
         ], minimum_overlap=4)
-        self.assertEqual(len(branch.unitigs), 2)
-        self.assertEqual({len(unitig.layout) for unitig in branch.unitigs}, {2})
+        self.assertEqual(len(branch.unitigs), 3)
+        self.assertEqual({len(unitig.layout) for unitig in branch.unitigs}, {1})
         self.assertEqual(
             sorted(unitig.sequence for unitig in branch.unitigs),
             sorted(unitig.sequence for unitig in reversed_branch.unitigs),
@@ -230,16 +257,19 @@ class ExactStringGraphTests(unittest.TestCase):
         self.assertIn("ACGTACGT", {unitig.sequence for unitig in first.unitigs})
         self.assertTrue(any(len(unitig.layout) == 2 for unitig in first.unitigs))
 
-    def test_cycle_returning_to_branch_preserves_closing_edge_and_tip(self):
-        # The tip sorts before the cycle edge. Treating an unvisited closing
-        # edge as a pure cycle would walk into that tip and index an empty list.
+    def test_cycle_returning_to_branch_stops_there_and_keeps_tip(self):
+        # The branch leads to both the cycle and the tip, so neither edge out of
+        # it is followed. The closing edge is unambiguous and is.
         reads = [Read('branch', 'AAACCC'), Read('tip', 'CCCGTA'), Read('cycle', 'CCCAAA')]
-        expected = {'AAACCCGTA', 'AAACCCAAACCC'}
+        expected = {'CCCAAACCC', 'CCCGTA'}
         for ordered in (reads, list(reversed(reads)),
                         [Read(r.name, reverse_complement(r.sequence)) for r in reads]):
             with self.subTest(order=[r.name for r in ordered]):
                 graph = assemble_exact_unitigs(ordered, minimum_overlap=3)
-                self.assertEqual({u.sequence for u in graph.unitigs}, expected)
+                self.assertEqual(
+                    {min(s, reverse_complement(s)) for s in (u.sequence for u in graph.unitigs)},
+                    {min(s, reverse_complement(s)) for s in expected},
+                )
                 spelled = set()
                 for unitig in graph.unitigs:
                     for index, reverse, offset in unitig.layout:
@@ -249,11 +279,16 @@ class ExactStringGraphTests(unittest.TestCase):
                         self.assertEqual(unitig.sequence[offset:offset + len(source)], source)
                     spelled.update(((a[0], a[1]), (b[0], b[1]))
                                    for a, b in zip(unitig.layout, unitig.layout[1:]))
+                sources = [edge.source for edge in graph.reduced_edges]
+                targets = [edge.target for edge in graph.reduced_edges]
                 for edge in graph.reduced_edges:
                     key = (edge.source, edge.target)
                     mirror = ((edge.target[0], not edge.target[1]),
                               (edge.source[0], not edge.source[1]))
-                    self.assertTrue(key in spelled or mirror in spelled)
+                    self.assertEqual(
+                        key in spelled or mirror in spelled,
+                        sources.count(edge.source) == 1 and targets.count(edge.target) == 1,
+                    )
 
     def test_prefix_and_suffix_containments_never_become_edges(self):
         graph = assemble_exact_unitigs([
@@ -359,7 +394,7 @@ class ExactStringGraphTests(unittest.TestCase):
                 )
                 self.assertEqual(transformed_diagnostics["placed_raw_reads"], 3)
 
-    def test_global_branch_ambiguity_is_not_allocated_or_duplicated(self):
+    def test_branch_read_is_allocated_once(self):
         reads = [
             Read("stem", "AAAACGTC"),
             Read("first", "CGTCGGAA"),
@@ -372,9 +407,8 @@ class ExactStringGraphTests(unittest.TestCase):
             for record in pool.active_derived
             for placement in record.raw_placements
         ]
-        self.assertEqual(diagnostics["ambiguous_raw_indices"], [0])
-        self.assertNotIn(0, allocated)
-        self.assertEqual(sorted(allocated), [1, 2])
+        self.assertEqual(diagnostics["ambiguous_raw_indices"], [])
+        self.assertEqual(sorted(allocated), [0, 1, 2])
 
     def test_unique_contained_evidence_is_composed_onto_unitig(self):
         reads = [

@@ -19,17 +19,16 @@ class CleanGraphTraceTests(unittest.TestCase):
         self.assertTrue(all(t['mismatches'] > 0
             for t in result['incompatible_contigs'][0]['transforms']))
 
-    def test_gate_counts_previously_missed_strain_mosaics(self):
-        # On 2026-09-26 the frozen view missed these six mosaics (lost 3,
-        # discordant 1, incorrect 5, mosaics 0). Since the 2026-10-02 ancestry
-        # accounting repair, score() always uses complete evaluation ancestry,
-        # so the gate itself now counts them and both views agree.
+    def test_strain_branches_build_no_mosaics(self):
+        # Until #101 the graph walked through branches and this case built six
+        # mosaics (lost 513). Stopping at branches builds none.
         result = trace(199002, 'strains', 5)
         self.assertEqual(result['frozen_gate'], result['supplemental_comparison'])
-        self.assertEqual(result['frozen_gate']['extra_mosaic_contigs'], 6)
-        self.assertEqual(result['frozen_gate']['lost_correct_coordinates'], 513)
+        self.assertEqual(result['frozen_gate']['extra_mosaic_contigs'], 0)
+        self.assertEqual(result['frozen_gate']['lost_correct_coordinates'], 0)
         self.assertEqual(result['frozen_gate']['new_incorrect_coordinates'], 0)
         self.assertFalse(result['provenance_disagreements'])
+        self.assertFalse(result['incompatible_contigs'])
 
 
 if __name__ == '__main__':

@@ -19,7 +19,13 @@ SETTINGS = dict(target_max_q=15, donor_min_q=30, minimum_donors=3,
                 minimum_posterior=.999, minimum_overlap=30,
                 minimum_identity=.9, minimum_ry_identity=.9,
                 anchor_k=15, anchors_per_read=8, occurrence_cap=100,
-                minimum_anchor_matches=2, minimum_end_guard=5)
+                minimum_anchor_matches=2, minimum_end_guard=5,
+                guard_damage_rate=.1)
+
+
+def _end_guard(rates):
+    """Bases to withhold at one end: through the last one damaged at .1 or more."""
+    return max([5, *(i for i, rate in enumerate(rates, start=1) if rate >= .1)])
 
 
 def correct(reads, profile):
@@ -43,8 +49,8 @@ def correct(reads, profile):
         group_members[group].add(i)
     anchors = _anchor_index(reads, 15, 0, 8, 100)
     bits = max(1, max(len(r.sequence) for r in reads).bit_length())
-    guard5 = max(5, len(profile.five_prime_ct))
-    guard3 = max(5, len(profile.three_prime_ga))
+    guard5 = _end_guard(profile.five_prime_ct)
+    guard3 = _end_guard(profile.three_prime_ga)
     counts, changes, output = Counter(), [], []
     for index, target in enumerate(reads):
         sites = [p for p, q in enumerate(target.qualities)

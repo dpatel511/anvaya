@@ -148,7 +148,7 @@ class GraphEvidenceTests(unittest.TestCase):
         write_exact_graph(graph, reads, gfa, placements, selected["eligible_unitig_indices"])
 
         self.assertEqual(selected["eligible_unitig_indices"], ())
-        self.assertEqual(selected["unresolved_unitig_indices"], (0, 1))
+        self.assertEqual(selected["unresolved_unitig_indices"], (0, 1, 2))
         self.assertEqual(selected["graph_placed_reads"], 3)
         lines = gfa.getvalue().splitlines()
         self.assertEqual(sum(line.startswith("S\t") for line in lines), 3)

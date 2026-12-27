@@ -19,16 +19,16 @@ class UnitigProvenanceTests(unittest.TestCase):
                 oriented = reverse_complement(raw) if placement.reverse else raw
                 self.assertEqual(unitig.sequence[placement.offset:placement.offset + len(raw)], oriented)
 
-    def test_shared_branch_is_retained_without_duplicating_votes(self):
+    def test_branch_read_votes_in_exactly_one_unitig(self):
         reads = [Read('stem', 'AAAACGTC'), Read('a', 'CGTCGGAA'), Read('b', 'CGTCATAT')]
         for transformed in (reads, [Read(r.name, reverse_complement(r.sequence)) for r in reversed(reads)]):
             graph = assemble_exact_unitigs(transformed, minimum_overlap=4)
             pool, diagnostics = evidence_pool(transformed, graph)
             self.assert_spelling(transformed, graph, pool)
             stem = next(i for i, r in enumerate(transformed) if r.name == 'stem')
-            self.assertEqual(sum(p.read_index == stem for ps in pool.provenance_placements for p in ps), 2)
-            self.assertFalse(any(p.read_index == stem for r in pool.active_derived for p in r.raw_placements))
-            self.assertEqual(diagnostics['ambiguous_raw_indices'], [stem])
+            self.assertEqual(sum(p.read_index == stem for ps in pool.provenance_placements for p in ps), 1)
+            self.assertEqual(sum(p.read_index == stem for r in pool.active_derived for p in r.raw_placements), 1)
+            self.assertEqual(diagnostics['ambiguous_raw_indices'], [])
             polished, _ = project_raw_consensus(pool, DamageProfile((), ()))
             self.assertEqual([r.sequence for r in polished], [u.sequence for u in graph.unitigs])
 

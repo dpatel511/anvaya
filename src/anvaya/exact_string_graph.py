@@ -316,55 +316,44 @@ def _unitigs(
     sequences: tuple[str, ...],
     edges: dict[tuple[OrientedNode, OrientedNode], ExactEdge],
 ) -> tuple[ExactUnitig, ...]:
-    outgoing: dict[OrientedNode, list[ExactEdge]] = defaultdict(list)
-    incoming: dict[OrientedNode, list[ExactEdge]] = defaultdict(list)
-    for edge in edges.values():
-        outgoing[edge.source].append(edge)
-        incoming[edge.target].append(edge)
-    for values in (*outgoing.values(), *incoming.values()):
-        values.sort(key=lambda edge: (edge.target, edge.shift))
+    """Spell maximal paths that no branch interrupts.
+
+    An edge is followed only when it is the sole edge leaving its source and the
+    sole edge entering its target. Anything else is an unresolved repeat, and
+    following it can join flanks that are not adjacent in the genome.
+    """
+    out_degree = Counter(edge.source for edge in edges.values())
+    in_degree = Counter(edge.target for edge in edges.values())
+    following = {
+        edge.source: edge.target for edge in edges.values()
+        if out_degree[edge.source] == 1 and in_degree[edge.target] == 1
+    }
+    entered = set(following.values())
 
     paths: dict[tuple[OrientedNode, ...], tuple[OrientedNode, ...]] = {}
-    visited_edges: set[tuple[OrientedNode, OrientedNode]] = set()
-    nodes = sorted(set(outgoing) | set(incoming))
-    for start in nodes:
-        if len(incoming[start]) == 1 and len(outgoing[start]) == 1:
-            continue
-        for first in outgoing[start]:
-            path = [start, first.target]
-            visited_edges.add((first.source, first.target))
-            while len(incoming[path[-1]]) == 1 and len(outgoing[path[-1]]) == 1:
-                edge = outgoing[path[-1]][0]
-                visited_edges.add((edge.source, edge.target))
-                if edge.target in path:
-                    # A loop returning to its branch endpoint is a complete
-                    # linear unitig, not a leftover isolated cycle.
-                    path.append(edge.target)
-                    break
-                path.append(edge.target)
-            candidate = tuple(path)
-            paths.setdefault(_linear_key(candidate), candidate)
+    visited: set[OrientedNode] = set()
+    for start in sorted(set(following) - entered):
+        path = [start]
+        while path[-1] in following:
+            path.append(following[path[-1]])
+        visited.update(path)
+        candidate = tuple(path)
+        paths.setdefault(_linear_key(candidate), candidate)
 
-    for first in sorted(edges.values(), key=lambda edge: (edge.source, edge.target)):
-        if (first.source, first.target) in visited_edges:
+    # Every node left has one way in and one way out, so it lies on a cycle.
+    for start in sorted(following):
+        if start in visited:
             continue
-        path = [first.source]
-        node = first.source
-        while True:
-            edge = outgoing[node][0]
-            visited_edges.add((edge.source, edge.target))
-            if edge.target == path[0]:
-                break
-            if edge.target in path:
-                break
-            path.append(edge.target)
-            node = edge.target
+        path = [start]
+        while following[path[-1]] != start:
+            path.append(following[path[-1]])
+        visited.update(path)
         candidate = tuple(path)
         paths.setdefault(
             _cycle_key(candidate), _canonical_cycle(candidate, sequences)
         )
 
-    connected = {node[0] for node in nodes}
+    connected = {node[0] for path in paths.values() for node in path}
     unitigs = [_spell(path, edges, sequences) for path in paths.values()]
     unitigs.extend(
         ExactUnitig(sequence, ((index, False, 0),))
