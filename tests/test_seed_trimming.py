@@ -143,7 +143,7 @@ class SeedTrimmingTests(unittest.TestCase):
             for trim in (False, True):
                 output = root / f"rescue-{trim}.fa"
                 args = [
-                    "overlap-assemble", "-i", str(fastq), "-o", str(root / "primary.fa"),
+                    "overlap-assemble", "-i", str(fastq), "-o", str(root / f"primary-{trim}.fa"),
                     "--anchor-k", "3", "--anchors-per-read", "16", "--min-overlap", "8",
                     "--min-cluster-size", "5", "--min-output-length", "1", "--max-contig-iterations", "0",
                     "--progressive-raw-phase-audit", "--selective-support-rescue-audit",

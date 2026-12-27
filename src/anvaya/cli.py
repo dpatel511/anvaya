@@ -960,8 +960,20 @@ def main(argv: Sequence[str] | None = None) -> int:
                     parser.error("support-two seed rejection and trimming cannot be combined")
                 if not arguments.high_confidence_support_two_rescue_audit:
                     parser.error("seed trimming requires --high-confidence-support-two-rescue-audit")
-            started = time.perf_counter()
             input_paths = _resolve_input_paths(parser, arguments)
+            # Every other path option of this command names an output file.
+            outputs = [
+                value for name, value in vars(arguments).items()
+                if isinstance(value, Path)
+                and name not in {"input", "left", "right", "raw_consensus_profile_prefix"}
+            ]
+            resolved = [path.resolve() for path in (*input_paths, *outputs)]
+            if len(resolved) != len(set(resolved)):
+                parser.error("overlap assembly inputs and outputs must be distinct")
+            for path in outputs:
+                if path.exists() or path.is_symlink():
+                    parser.error(f"overlap assembly output already exists: {path}")
+            started = time.perf_counter()
             _progress(f"Loading fragments from {', '.join(map(str, input_paths))}")
             read_groups = [load_reads(path) for path in input_paths]
             if len(read_groups) == 2 and len(read_groups[0]) != len(read_groups[1]):

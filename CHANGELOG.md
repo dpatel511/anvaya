@@ -4,6 +4,12 @@ All notable project changes will be documented in this file.
 
 ## Unreleased
 
+### Fixed
+
+- `overlap-assemble` refuses output paths that already exist, equal an input or
+  repeat each other, before loading reads. It used to replace them silently,
+  including its own input (#103).
+
 ### Changed
 
 - Retired the directed/bidirected DBG implementation, graph-only diagnostics,

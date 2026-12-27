@@ -136,12 +136,16 @@ class RawConsensusTests(unittest.TestCase):
             self.assertIn("log_bf_mixture_vs_single", (root / "mixture.tsv").read_text())
             self.assertIn("neighbour_position_0based", (root / "linkage.tsv").read_text())
             unguarded_outputs = {name: (root / name).read_bytes() for name in ("before.fa", "after.fa", "quality.fa")}
+            guarded = root / "guarded"
+            guarded.mkdir()
+            guarded_args = [str(guarded / Path(value).name) if value.endswith((".fa", ".tsv")) else value
+                            for value in args]
             log_output = io.StringIO()
             with redirect_stderr(io.StringIO()), redirect_stdout(log_output):
-                self.assertEqual(main(args + ["--raw-consensus-linked-allele-guard"]), 0)
+                self.assertEqual(main(guarded_args + ["--raw-consensus-linked-allele-guard"]), 0)
             self.assertIn("raw_consensus_linked_allele_guard=true", log_output.getvalue())
             self.assertIn("raw_consensus_linked_allele_rejections=0", log_output.getvalue())
-            self.assertEqual(unguarded_outputs, {name: (root / name).read_bytes() for name in unguarded_outputs})
+            self.assertEqual(unguarded_outputs, {name: (guarded / name).read_bytes() for name in unguarded_outputs})
 
     def test_likelihood_is_normalized_and_reduces_to_quality_error(self):
         for profile in (DamageProfile((), ()), DamageProfile((0.4,), (0.2,))):
