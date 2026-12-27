@@ -11,10 +11,10 @@ outside the current prototype scope. The target species defines the benchmark,
 not a species-specific assembly algorithm.
 
 The target claim, not yet measured, is accuracy with a contiguity floor: fewer
-damage-induced errors than assembly followed by read re-mapping and BCFtools
-consensus, with per-base raw-read evidence and damage-aware confidence, while
-median NGA50 at 10x and 20x reaches at least half of low-k MEGAHIT. MEGAHIT,
-SPAdes and CarpeDeam are benchmark comparators, not parts of Anvaya. See
+damage-induced errors than the best assembly plus re-mapping consensus tested,
+with per-base raw-read evidence and damage-aware confidence, while median NGA50
+at 10x and 20x reaches at least half of low-k MEGAHIT. MEGAHIT, SPAdes and
+CarpeDeam are benchmark comparators, not parts of Anvaya. See
 [the research question](docs/research_question.md) and
 [the roadmap](docs/roadmap.md) for the milestones and acceptance gates.
 
