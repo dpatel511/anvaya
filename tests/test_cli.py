@@ -104,6 +104,62 @@ class CliTests(unittest.TestCase):
             with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 main(["overlap-assemble", "-1", str(left), "-2", str(right), "-o", str(root / "out.fa")])
 
+    def test_overlap_assemble_never_replaces_existing_files(self) -> None:
+        reads = "@r0\nACGTTGCAAGGCTTAACCGGATATCGCGTACC\n+\n" + "I" * 32 + "\n"
+        cases = {
+            "existing output": (["-i", "reads.fq", "-o", "old.fa"], "already exists"),
+            "output is input": (["-i", "reads.fq", "-o", "reads.fq"], "must be distinct"),
+            "output is right mate": (
+                ["-1", "reads.fq", "-2", "mates.fq", "-o", "mates.fq"], "must be distinct"),
+            "report is input": (
+                ["-i", "reads.fq", "-o", "new.fa", "--correction-report", "reads.fq"],
+                "must be distinct"),
+            "existing report": (
+                ["-i", "reads.fq", "-o", "new.fa", "--correction-report", "old.fa"],
+                "already exists"),
+            "two outputs share a path": (
+                ["-i", "reads.fq", "-o", "new.fa", "--correction-report", "new.fa"],
+                "must be distinct"),
+        }
+        for name, (options, message) in cases.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                before = {"reads.fq": reads, "mates.fq": reads, "old.fa": "precious\n"}
+                for filename, text in before.items():
+                    (root / filename).write_text(text, encoding="utf-8")
+                arguments = [
+                    value if value.startswith("-") else str(root / value) for value in options
+                ]
+                stderr = io.StringIO()
+                with (
+                    patch("anvaya.cli.load_reads") as load,
+                    redirect_stdout(io.StringIO()),
+                    redirect_stderr(stderr),
+                    self.assertRaises(SystemExit) as error,
+                ):
+                    main(["overlap-assemble", *arguments])
+                self.assertEqual(error.exception.code, 2)
+                self.assertIn(message, stderr.getvalue())
+                load.assert_not_called()
+                after = {path.name: path.read_text(encoding="utf-8") for path in root.iterdir()}
+                self.assertEqual(after, before)
+
+    def test_overlap_assemble_writes_new_outputs(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fastq = root / "reads.fq"
+            text = "@r0\nACGTTGCAAGGCTTAACCGGATATCGCGTACC\n+\n" + "I" * 32 + "\n"
+            fastq.write_text(text, encoding="utf-8")
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                code = main([
+                    "overlap-assemble", "-i", str(fastq), "-o", str(root / "new.fa"),
+                    "--correction-report", str(root / "new.tsv"),
+                ])
+            self.assertEqual(code, 0)
+            self.assertTrue((root / "new.fa").is_file())
+            self.assertTrue((root / "new.tsv").is_file())
+            self.assertEqual(fastq.read_text(encoding="utf-8"), text)
+
     def test_package_exports_overlap_and_standalone_damage_math(self) -> None:
         self.assertTrue(callable(anvaya.assemble_overlap_contigs))
         self.assertTrue(callable(anvaya.fit_candidate_damage_model))
