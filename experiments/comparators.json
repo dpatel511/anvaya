@@ -1,0 +1,96 @@
+{
+  "description": "Frozen comparator recipes for M1 and M4 (#87). Each arm lists the conda environments put on PATH (first wins), the version text each tool must print, and the shell commands. {reads}, {profile}, {contigs}, {fasta}, {work}, {threads}, {python} and {script} are filled in by comparators.py. The three consensus arms start from the megahit arm's contigs.",
+  "threads": 4,
+  "arms": {
+    "megahit": {
+      "source": "Low k-list for short fragments; contigs of 100 bp and longer are kept, matching the QUAST --min-contig 100 used for every arm. One thread, because with more the contig order changes between runs (the sequences do not).",
+      "inputs": ["reads"],
+      "environments": ["anvaya"],
+      "versions": {"megahit --version": "MEGAHIT v1.2.9"},
+      "sha256": {
+        "megahit": "d70208755eada7b7c3a3d62e337b2823c5c427796b1343e68ae16ca1ff9fd61c",
+        "megahit_core": "4e8a66bc4097ecaebb17cd6f6dc4d55878a34ad499024772b5884e395f569ff8",
+        "megahit_core_no_hw_accel": "94c822271d43564b714aaac738093f5a888dfedc747118c6cd9cb0c94f402190",
+        "megahit_core_popcnt": "94c822271d43564b714aaac738093f5a888dfedc747118c6cd9cb0c94f402190"
+      },
+      "commands": [
+        "megahit -r {reads} --k-list 15,21,27,31,41,51,61 --min-contig-len 100 -t 1 -o {work}/megahit",
+        "cp {work}/megahit/final.contigs.fa {fasta}"
+      ]
+    },
+    "nfcore-mag": {
+      "source": "nf-core/mag 5.5.0 (commit 56abab5b023ce953c9c43fe21090d156ad0e18af), conf/modules.config and nextflow.config defaults with ancient_dna on, read 2026-12-27. Differences: Bowtie2 2.5.4 and samtools 1.24 instead of 2.4.2 and 1.11 (see environment-nfcore-mag.yml); --reorder is added so that threads do not change the read order.",
+      "inputs": ["reads", "contigs"],
+      "environments": ["nfcore-mag"],
+      "versions": {
+        "bowtie2 --version": "version 2.5.4",
+        "samtools --version": "samtools 1.24",
+        "freebayes --version": "v1.3.10",
+        "bcftools --version": "bcftools 1.22"
+      },
+      "commands": [
+        "cp {contigs} {work}/contigs.fa",
+        "samtools faidx {work}/contigs.fa",
+        "bowtie2-build --threads {threads} {work}/contigs.fa {work}/index",
+        "bowtie2 -p {threads} --reorder -x {work}/index --very-sensitive -N 1 -U {reads} | samtools sort -@ {threads} -o {work}/reads.bam",
+        "samtools index {work}/reads.bam",
+        "freebayes -f {work}/contigs.fa -p 1 -q 20 -F 0.33 {work}/reads.bam > {work}/all.vcf",
+        "bgzip {work}/all.vcf",
+        "bcftools index -t {work}/all.vcf.gz",
+        "bcftools view -Oz -W=tbi -v snps,mnps -i 'QUAL>=30 || (QUAL>=20 && FORMAT/AO>=3)' -o {work}/calls.vcf.gz {work}/all.vcf.gz",
+        "bcftools consensus -f {work}/contigs.fa {work}/calls.vcf.gz > {fasta}"
+      ]
+    },
+    "bcftools": {
+      "source": "Plain re-mapping consensus. bwa aln settings are the usual ancient-DNA ones (seeding off, -n 0.01, -o 2). Minimum mapping quality 0, minimum base quality 1, depth cap 250, BAQ in problematic regions only (no -B or -D) and prior 1.1e-3 are the bcftools 1.25 defaults, written out where a flag exists.",
+      "inputs": ["reads", "contigs"],
+      "environments": ["anvaya"],
+      "versions": {
+        "bwa": "Version: 0.7.19-r1273",
+        "samtools --version": "samtools 1.25",
+        "bcftools --version": "bcftools 1.25"
+      },
+      "commands": [
+        "cp {contigs} {work}/contigs.fa",
+        "bwa index {work}/contigs.fa",
+        "bwa aln -l 1024 -n 0.01 -o 2 -t {threads} {work}/contigs.fa {reads} > {work}/reads.sai",
+        "bwa samse {work}/contigs.fa {work}/reads.sai {reads} | samtools sort -@ {threads} -o {work}/reads.bam",
+        "samtools index {work}/reads.bam",
+        "bcftools mpileup -Ou -q 0 -Q 1 -d 250 -f {work}/contigs.fa {work}/reads.bam | bcftools call --ploidy 1 -m -v -P 1.1e-3 -Oz -o {work}/calls.vcf.gz",
+        "bcftools index {work}/calls.vcf.gz",
+        "bcftools consensus -f {work}/contigs.fa {work}/calls.vcf.gz > {fasta}"
+      ]
+    },
+    "bcftools-damage": {
+      "source": "The bcftools arm with base qualities rescaled for damage, given the oracle profile. Every T and A is rescaled by its rate at that read position (comparators.py rescale). mapDamage 2.2.3 rescales only mismatches to the contig and looks up only the nearer end; with the same rates it left more errors on development reads (2026-12-27), so the stronger variant is pinned.",
+      "inputs": ["reads", "contigs", "profile"],
+      "environments": ["anvaya"],
+      "versions": {
+        "bwa": "Version: 0.7.19-r1273",
+        "samtools --version": "samtools 1.25",
+        "bcftools --version": "bcftools 1.25"
+      },
+      "commands": [
+        "cp {contigs} {work}/contigs.fa",
+        "bwa index {work}/contigs.fa",
+        "bwa aln -l 1024 -n 0.01 -o 2 -t {threads} {work}/contigs.fa {reads} > {work}/reads.sai",
+        "bwa samse {work}/contigs.fa {work}/reads.sai {reads} | samtools sort -@ {threads} -o {work}/reads.bam",
+        "{python} {script} rescale {work}/reads.bam {profile} {work}/rescaled.bam",
+        "samtools index {work}/rescaled.bam",
+        "bcftools mpileup -Ou -q 0 -Q 1 -d 250 -f {work}/contigs.fa {work}/rescaled.bam | bcftools call --ploidy 1 -m -v -P 1.1e-3 -Oz -o {work}/calls.vcf.gz",
+        "bcftools index {work}/calls.vcf.gz",
+        "bcftools consensus -f {work}/contigs.fa {work}/calls.vcf.gz > {fasta}"
+      ]
+    },
+    "carpedeam": {
+      "source": "CarpeDeam 1.0.1 safe mode through Anvaya's audited wrapper, which sets --unsafe 0, --num-iter-reads-only 5, --num-iterations 10, --min-merge-seq-id 0.99 and --min-cov-safe 5. All five are the 1.0.1 defaults (help text, 2026-12-27). The minimum contig length is 100 like the other arms; the tool's default is 500.",
+      "inputs": ["reads", "profile"],
+      "environments": ["anvaya"],
+      "versions": {},
+      "sha256": {"carpedeam": "3c8bf53cd7d0c429451b5dcf4ba0d08e9311960765121a755ca729624cba45e8"},
+      "commands": [
+        "{python} -m anvaya carpedeam-assemble --input {reads} --profile-prefix {profile} --output {fasta} --temporary-directory {work}/tmp --diagnostics {work}/carpedeam.json --threads {threads} --min-contig-length 100"
+      ]
+    }
+  }
+}
