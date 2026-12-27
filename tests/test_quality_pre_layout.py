@@ -63,6 +63,17 @@ class QualityPreLayoutTests(unittest.TestCase):
         inputs = [terminal, *[Read(str(n), reference[:n], (35,) * n) for n in (90, 95, 110)]]
         self.assertEqual(correct(inputs, DamageProfile((.25,) * 5, (.25,) * 5))[0], inputs)
 
+    def test_guard_follows_damage_rate_not_profile_length(self):
+        reference, reads = self.fixture()
+        # 150 rows, as in the M1 profiles: high at the ends, low inside.
+        rates = tuple(.35 * .8 ** i + .002 for i in range(150))
+        derived, audit = correct(reads, DamageProfile(rates, rates))
+        self.assertEqual(derived[0].sequence, reference[:100])
+        self.assertEqual(audit['counts']['changed_sites'], 1)
+        # The same error under a rate at the threshold stays guarded.
+        flat = DamageProfile((.1,) * 150, (.1,) * 150)
+        self.assertEqual(correct(reads, flat)[0], reads)
+
     def test_conflicting_donor_alleles_and_duplicate_donors_abstain(self):
         reference, reads = self.fixture()
         # Donor at reference position 60 supports the target allele instead.

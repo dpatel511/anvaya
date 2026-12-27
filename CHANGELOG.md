@@ -9,6 +9,12 @@ All notable project changes will be documented in this file.
 - `overlap-assemble` refuses output paths that already exist, equal an input or
   repeat each other, before loading reads. It used to replace them silently,
   including its own input (#103).
+- The research exact string graph no longer joins contigs through unresolved
+  repeats. It follows an overlap only when it is the sole one on both sides
+  (#101).
+- The quality-exact benchmark arm corrects reads when the damage profile covers
+  the whole read. Its end guard now stops where the damage rate falls below 0.1,
+  not at the profile's last row (#102).
 
 ### Changed
 
