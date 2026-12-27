@@ -1,7 +1,8 @@
 # Roadmap
 
-Agreed 2026-12-04/05. The dated research record up to 2026-10-15, including
-the stopped and negative experiments, is in [the roadmap history](roadmap_history.md).
+Agreed 2026-12-04/05, recalibrated 2026-12-27. The dated research record up to
+2026-10-15, including the stopped and negative experiments, is in
+[the roadmap history](roadmap_history.md).
 
 ## Scope
 
@@ -13,16 +14,20 @@ separation, scaffolding and damage-profile estimation inside the tool are
 deferred. Narrowing the scope does not fix the earlier metagenome failures;
 they stay recorded in the history.
 
-MEGAHIT, SPAdes and CarpeDeam are benchmark comparators only, not parts of
-Anvaya.
+Anvaya does not call or bundle MEGAHIT, SPAdes or CarpeDeam in its own assembly;
+they are benchmark comparators. Agreed 2026-12-27: read correction and consensus
+are also standalone commands, and the consensus may be run on contigs from any
+assembler.
 
 ## Target claim
 
-Agreed 2026-12-05 and not yet measured: accuracy with a contiguity floor.
+Agreed 2026-12-05, comparator raised 2026-12-27, and not yet shown on the M1
+matrix: accuracy with a contiguity floor.
 
-- **Accuracy (M4):** fewer damage-induced errors than assembly followed by read
-  re-mapping and BCFtools consensus, with per-base raw-read evidence and
-  damage-aware confidence for every base.
+- **Accuracy (M4):** fewer damage-induced errors than the best of three re-mapping
+  arms (the nf-core/mag freebayes recipe, BCFtools with damage-rescaled qualities,
+  and plain BCFtools), with every damage-aware arm given the same profile. Every
+  base carries raw-read evidence and a calibrated confidence.
 - **Contiguity floor (M3):** median NGA50 at 10x and 20x of at least 50% of
   low-k MEGAHIT on the M1 benchmark.
 
@@ -50,17 +55,18 @@ Agreed 2026-12-04. The full definition will be written in #73; in short:
 
 ## Milestones
 
-M0 comes first. M1 and M2 can run in parallel after it, but no assembly change
-is judged until both are done. Issues for M3–M5 are opened when M2 is done.
+M1 and M2 can run in parallel, but no change is judged until both are done.
+Proposed 2026-12-27: M4 no longer waits for M3, because the consensus is judged on
+fixed contigs. The first M3–M5 issues were opened on 2026-12-27.
 
 | Milestone | Question | Pass | Issues |
 |---|---|---|---|
 | M0 Secure the work | Is the current state reproducible? | October work committed, environment file, CI green, failing test triaged, README and research question rewritten | #63–#67, #78 |
-| M1 Benchmark | Where do Anvaya and the comparators stand? | Matrix generated and run (below), parameters fitted to the development dataset, one descriptive real-data run | #68–#72 |
+| M1 Benchmark | Where do Anvaya and the comparators stand? | Matrix generated and run (below), parameters fitted to the development dataset, one descriptive real-data run | #68–#72, #87, #88, #101, #102 |
 | M2 Acceptance gates | What counts as better? | Tiers A–C written down, gate evaluator, synthetic matrix kept as Tier A | #73–#75 |
-| M3 Contiguity floor | Do damage-aware read correction and graph cleanup make contigs grow with depth? | Median NGA50 at 10x and 20x ≥50% of low-k MEGAHIT | after M2 |
-| M4 Accuracy (headline) | Does raw-read damage consensus make fewer errors than MEGAHIT plus re-mapping consensus? | Fewer mismatches per 100 kbp under moderate and heavy damage, no genome-fraction loss, low-confidence bases capture most remaining errors, held-out real-data gate | after M2 |
-| M5 Usability and a second organism | Can users run Anvaya without hand-made damage profiles? | Criteria to be agreed before M5 starts | after M2 |
+| M3 Contiguity floor | Does damage-aware read correction, then graph cleanup, make contigs grow with depth? | Median NGA50 at 10x and 20x ≥50% of low-k MEGAHIT, no new misassemblies | #89–#91, #104, #105 |
+| M4 Accuracy (headline) | Does raw-read damage consensus make fewer errors than the best re-mapping consensus? | Fewer mismatches per 100 kbp than the best of the three arms under moderate and heavy damage, no genome-fraction loss, calibrated confidence, held-out real-data gate | #92–#97 |
+| M5 Usability and a second organism | Can users run Anvaya without hand-made damage profiles? | Criteria to be agreed before M5 starts | #98–#100, #103 |
 
 ### M1 benchmark
 
@@ -78,13 +84,18 @@ is judged until both are done. Issues for M3–M5 are opened when M2 is done.
   Briggs model so that the generator and the supplied oracle profile are the
   same model. The M1 generator applies it itself, not deamSim, because deamSim
   applies each end's profile to the nearer half of a molecule only.
-- Arms: Anvaya production; quality-exact; MEGAHIT with a low k-list and
-  `--min-contig-len 100`; MEGAHIT plus reads mapped back and BCFtools consensus;
-  CarpeDeam safe mode through the audited wrapper. The true generating damage
-  profile is supplied as an explicit oracle.
-- QUAST `--min-contig 100` for every arm. Reported: NGA50, largest alignment,
-  genome fraction, duplication, misassemblies, mismatch and indel rates, runtime
-  and peak RSS.
+- Assembly arms: Anvaya production; quality-exact; MEGAHIT with a pinned low
+  k-list and `--min-contig-len 100`; CarpeDeam safe mode through the audited
+  wrapper.
+- Consensus arms, all on the same MEGAHIT contigs: plain BCFtools; the nf-core/mag
+  recipe; BCFtools with damage-rescaled qualities; Anvaya's consensus. The true
+  generating damage profile is supplied as an explicit oracle to every
+  damage-aware arm. Recipes and versions are frozen in #87.
+- QUAST `--min-contig 100` for every arm, repeated at 500 because users usually
+  drop shorter contigs. Reported: NGA50, largest alignment, genome fraction,
+  duplication, misassemblies, mismatch and indel rates, runtime and peak RSS, plus
+  residual errors split into damage-type (C→T, G→A) and other, by mapped depth and
+  by distance to the contig end.
 
 ### Real data
 
@@ -113,22 +124,69 @@ checked had been UDG/USER-treated.
 ### M3 engine route
 
 Keep the overlap/string-graph engine and build it in the style of SGA, one step
-at a time, each judged by the gates:
+at a time, each judged by the gates. The pilot below shows the graph itself is not
+the bottleneck; uncorrected errors are:
 
-1. Damage-aware k-mer read correction. Bases are corrected, reads are never
-   dropped, and raw reads stay unchanged for consensus.
-2. String graph on the corrected reads, testing minimum overlaps of 20–25 bp.
+1. Damage-aware k-mer read correction (#89), scored on true fixes, bases broken,
+   and misassemblies at near-identical repeats (#90). Bases are corrected, reads
+   are never dropped, and raw reads stay unchanged for consensus.
+2. String graph on the corrected reads at minimum overlap 20 bp (#91). At 10x the
+   error-free ceiling falls from 59% of MEGAHIT at 20 bp to 28% at 25 bp.
 3. Coverage-aware tip and bubble removal.
 4. Raw-read damage consensus.
 
-If this route leaves 10x NGA50 below 1 kb, the fallback is to revive Anvaya's
+If steps 1–3 together leave 10x NGA50 below 1 kb, the fallback is to revive Anvaya's
 own de Bruijn graph assembler (commit `d411b31`) with several k values.
+
+### Pilot of 2026-12-27
+
+One development seed (424242, not a matrix seed), the M1 region and generator,
+oracle profile. It sets direction only; no claim rests on it. NGA50 in bp and
+mismatches per 100 kbp from QUAST 5.3.0 `--min-contig 100`; MEGAHIT 1.2.9 with
+k 15, 21, 27, 31, 41, 51, 61.
+
+| Reads | MEGAHIT NGA50 | MEGAHIT | + BCFtools | + BCFtools, rescaled qualities | + Anvaya likelihood |
+|---|---|---|---|---|---|
+| 5x moderate | 471 | 50.9 | 53.0 | 27.7 | 25.3 |
+| 5x heavy | 319 | 132.0 | 161.7 | 65.5 | 60.2 |
+| 10x moderate | 5,568 | 8.9 | 7.5 | 5.7 | 5.5 |
+| 10x heavy | 2,313 | 37.5 | 32.6 | 14.7 | 12.8 |
+| 20x moderate | 41,908 | 4.0 | 3.3 | 2.9 | 2.7 |
+| 20x heavy | 12,185 | 20.9 | 6.9 | 3.5 | 3.7 |
+
+- **QUAST does not see contig ends.** At 10x heavy it reports 125 mismatches after
+  Anvaya's likelihood; aligning the same contigs end to end gives about 350. QUAST
+  leaves out 686 end bases, and 222 of the mismatches are in them. Which count
+  gates M4 is open (#73).
+- **Room for M4.** Counted end to end at 10x heavy, about 36 mismatches per 100 kbp
+  remain, and 265 of 349 lie within 10 bp of a contig end. With reads at their true
+  positions the same likelihood leaves 0.7 per 100 kbp of covered bases.
+- **The margin over rescaled qualities is small.** 3–13% fewer QUAST mismatches in
+  five of the six sets, and slightly more at 20x heavy. The rescaling was a pilot
+  script, not mapDamage itself, and freebayes has not been run.
+- **Low depth.** At true positions and depth 2 (5x heavy), the damage-aware call
+  makes 83 errors per 100 kbp and a damage-blind one 2,226. The current consensus
+  makes no call below three molecules.
+- **Anvaya today.** At 10x heavy, production reaches NGA50 118 with 666 mismatches
+  per 100 kbp, quality-exact 162 with 738, and CarpeDeam 461 with 357.
+- **Room for M3.** On error-free reads the exact string graph at 20 bp reaches
+  NGA50 9,309 at 10x (MEGAHIT 15,703) and 85,511 at 20x (91,886). At 10x that
+  is 59% of MEGAHIT with perfect reads, close to the 50% floor.
+- **Correction.** A throwaway k-mer corrector fixed 94% of wrong bases at 10x heavy
+  and raised the string graph's NGA50 from 173 to 728 (both at 20 bp).
+  It also broke about 10,000 correct bases, so it is evidence that correction helps,
+  not a usable method. The string graph then had 60 misassemblies; 57 of them came
+  from walking through repeat branches (#101), and stopping at branches left 3 with
+  NGA50 699.
+- **Quality-exact made no corrections here.** Its end guard covers the whole read
+  when the profile has 150 rows (#102), so these figures equal raw-exact.
 
 ## Decision notes
 
 - **M0:** done. #63 (PR #77), #78 (PR #79), #66 (PR #80), #64 (PR #81),
   #65 (PR #82), #67 (PR #83).
-- **M1:** open. Done: #68 (PR #84), #69 (PR #85). In progress: #70.
+- **M1:** open. Done: #68 (PR #84), #69 (PR #85), #70 (PR #86). The 27 read sets
+  are generated; the arms have not been run on them.
 - **M2:** not started.
 - **M3:** not started.
 - **M4:** not started.
